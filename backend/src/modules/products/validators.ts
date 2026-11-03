@@ -54,6 +54,8 @@ export const updateProductSchema = z.object({
     nonReturnable: z.boolean().optional(),
     exchangeOnly: z.boolean().optional(),
     isActive: z.boolean().optional(),
+    // Listed on shop.sabihasethnic.com.
+    onlineVisible: z.boolean().optional(),
   }),
 });
 

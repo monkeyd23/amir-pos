@@ -392,6 +392,40 @@ describe('Products Module', () => {
       expect(res.body.data.name).toBe('Updated Polo');
     });
 
+    it('lists a product on the website and takes it off again', async () => {
+      prismaMock.product.findUnique.mockResolvedValue(fakeProduct);
+      prismaMock.product.update.mockResolvedValue({ ...fakeProduct, onlineVisible: false });
+
+      const res = await request(app)
+        .put(`${BASE}/1`)
+        .set('Authorization', authHeader(testUsers.manager))
+        .send({ onlineVisible: false });
+
+      expect(res.status).toBe(200);
+      expect(prismaMock.product.update).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 1 }, data: expect.objectContaining({ onlineVisible: false }) })
+      );
+    });
+
+    it('refuses a website listing that is not true or false', async () => {
+      const res = await request(app)
+        .put(`${BASE}/1`)
+        .set('Authorization', authHeader(testUsers.owner))
+        .send({ onlineVisible: 'yes' });
+
+      expect(res.status).toBe(400);
+      expect(prismaMock.product.update).not.toHaveBeenCalled();
+    });
+
+    it('does not let a cashier change the website listing', async () => {
+      const res = await request(app)
+        .put(`${BASE}/1`)
+        .set('Authorization', authHeader(testUsers.cashier))
+        .send({ onlineVisible: true });
+
+      expect(res.status).toBe(403);
+    });
+
     it('should return 404 for non-existent product', async () => {
       prismaMock.product.findUnique.mockResolvedValue(null);
 

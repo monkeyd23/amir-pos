@@ -116,6 +116,8 @@ export const listProducts = async (query: ListProductsQuery, branchId: number) =
           where: { isActive: true, ...variantFilter },
           orderBy: { createdAt: 'asc' },
         },
+        // The list flags a product that is on the website without a photo.
+        _count: { select: { images: true } },
       },
       orderBy: { createdAt: 'desc' },
     }),
@@ -420,6 +422,7 @@ export const updateProduct = async (id: number, data: {
   nonReturnable?: boolean;
   exchangeOnly?: boolean;
   isActive?: boolean;
+  onlineVisible?: boolean;
 }) => {
   const product = await prisma.product.findUnique({ where: { id } });
   if (!product) {

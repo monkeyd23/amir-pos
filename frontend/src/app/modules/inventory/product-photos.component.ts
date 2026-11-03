@@ -1,4 +1,4 @@
-import { Component, Input, OnChanges, SimpleChanges } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
 import { HttpClient, HttpEventType } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/services/api.service';
@@ -31,8 +31,9 @@ interface ApiResponse<T> {
 const MAX_PHOTOS = 12;
 
 /**
- * The product's photos for the website: upload, choose the main photo, put
- * them in order, describe them, delete. Changes save as they are made.
+ * Everything about how a product appears on the website: whether it is listed
+ * at all ("Show on website"), and its photos (upload, choose the main photo,
+ * put them in order, describe them, delete). Changes save as they are made.
  */
 @Component({
   selector: 'app-product-photos',
@@ -40,9 +41,58 @@ const MAX_PHOTOS = 12;
   imports: [FormsModule],
   styles: [`:host { display: block; }`],
   template: `
-    <section class="bg-surface-container rounded-xl p-6" aria-labelledby="photos-heading">
-      <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 mb-1">
-        <h2 id="photos-heading" class="text-xl font-headline font-bold text-on-surface">Photos</h2>
+    <section class="bg-surface-container rounded-xl p-6" aria-labelledby="website-heading">
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div class="min-w-0">
+          <h2 id="website-heading" class="text-xl font-headline font-bold text-on-surface">On the website</h2>
+          <p class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm" data-testid="website-status">
+            @if (onWebsite()) {
+              <span class="h-2 w-2 rounded-full bg-green-400" aria-hidden="true"></span>
+              <span class="font-semibold text-green-400">Listed</span>
+              <span class="text-on-surface-variant">Shoppers can find it on {{ shopHost }}.</span>
+              @if (slug) {
+                <a [href]="shopUrl + '/p/' + slug" target="_blank" rel="noopener" class="inline-flex items-center gap-0.5 font-medium text-primary hover:underline">
+                  View on website
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">open_in_new</span>
+                </a>
+              }
+            } @else {
+              <span class="h-2 w-2 rounded-full bg-on-surface-variant/50" aria-hidden="true"></span>
+              <span class="font-semibold text-on-surface">Not listed</span>
+              <span class="text-on-surface-variant">
+                {{ !active ? 'This product is inactive, so the website never shows it.' : 'Shoppers cannot see it.' }}
+              </span>
+            }
+          </p>
+        </div>
+
+        @if (canEdit) {
+          <button
+            type="button"
+            role="switch"
+            [attr.aria-checked]="listed"
+            [disabled]="savingListed"
+            (click)="toggleListed()"
+            data-testid="website-switch"
+            class="inline-flex shrink-0 items-center gap-3 rounded-lg bg-surface-container-high px-3.5 py-2.5 text-sm font-semibold text-on-surface hover:bg-surface-container-highest disabled:opacity-60 cursor-pointer"
+          >
+            Show on website
+            <span class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors" [class]="listed ? 'bg-primary' : 'bg-outline-variant/40'">
+              <span class="absolute h-5 w-5 rounded-full bg-white shadow transition-transform" [class]="listed ? 'translate-x-[22px]' : 'translate-x-0.5'"></span>
+            </span>
+          </button>
+        }
+      </div>
+
+      @if (onWebsite() && !loading && !photos.length) {
+        <p class="mt-4 flex items-start gap-2 rounded-lg bg-amber-500/10 px-3.5 py-2.5 text-sm text-amber-200" data-testid="no-photo-warning">
+          <span class="material-symbols-outlined text-[18px] text-amber-300" aria-hidden="true">warning</span>
+          Listed without a photo, so the website shows a blank tile. Add one below.
+        </p>
+      }
+
+      <div class="mt-6 mb-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-outline-variant/15 pt-5">
+        <h3 class="text-base font-headline font-bold text-on-surface">Photos</h3>
         <span class="text-xs text-on-surface-variant tabular-nums">{{ photos.length }} of {{ maxPhotos }}</span>
       </div>
       <p class="text-sm text-on-surface-variant mb-5">
@@ -167,6 +217,16 @@ export class ProductPhotosComponent implements OnChanges {
   @Input({ required: true }) productId!: number;
   @Input() productName = 'Product';
   @Input() canEdit = false;
+  /** `products.onlineVisible`. */
+  @Input() listed = false;
+  /** The website only ever shows active products. */
+  @Input() active = true;
+  @Input() slug: string | null | undefined = null;
+  @Output() listedChange = new EventEmitter<boolean>();
+
+  readonly shopUrl = environment.shopUrl;
+  readonly shopHost = environment.shopUrl.replace(/^https?:\/\//, '');
+  savingListed = false;
 
   readonly maxPhotos = MAX_PHOTOS;
   photos: ProductPhoto[] = [];
@@ -205,6 +265,27 @@ export class ProductPhotosComponent implements OnChanges {
       error: () => {
         this.loading = false;
         this.notify.error('Could not load the photos');
+      },
+    });
+  }
+
+  onWebsite(): boolean {
+    return this.listed && this.active;
+  }
+
+  toggleListed(): void {
+    const next = !this.listed;
+    this.savingListed = true;
+    this.api.put(`/products/${this.productId}`, { onlineVisible: next }).subscribe({
+      next: () => {
+        this.savingListed = false;
+        this.listed = next;
+        this.listedChange.emit(next);
+        this.notify.success(next ? 'Listed on the website' : 'Taken off the website');
+      },
+      error: () => {
+        this.savingListed = false;
+        this.notify.error('Could not change the website listing');
       },
     });
   }

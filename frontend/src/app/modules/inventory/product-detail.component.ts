@@ -38,6 +38,7 @@ interface Product {
   landingPrice?: number | null;
   taxRate?: number;
   isActive: boolean;
+  onlineVisible: boolean;
   brand?: { id: number; name: string };
   category?: { id: number; name: string };
   variants: Variant[];

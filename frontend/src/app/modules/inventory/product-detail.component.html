@@ -82,7 +82,15 @@
     </div>
   }
 
-  <app-product-photos class="mb-10" [productId]="product.id" [productName]="product.name" [canEdit]="canEditPrices"></app-product-photos>
+  <app-product-photos
+    class="mb-10"
+    [productId]="product.id"
+    [productName]="product.name"
+    [slug]="product.slug"
+    [active]="product.isActive"
+    [canEdit]="canEditPrices"
+    [(listed)]="product.onlineVisible"
+  ></app-product-photos>
 
   <!-- Variant Totals — plain sum of each displayed variant's effective price
        (one per variant, not stock-weighted). Follows the in-stock-only filter. -->

@@ -20,7 +20,9 @@ interface Product {
   brand?: { id: number; name: string };
   category?: { id: number; name: string };
   variants?: any[];
-  _count?: { variants: number };
+  _count?: { variants?: number; images?: number };
+  /** Listed on the website. */
+  onlineVisible?: boolean;
   // Pieces on hand at the branch in context, summed over the product's
   // variants. Served by GET /products, which scopes stock to the same branch
   // the rest of the app uses.

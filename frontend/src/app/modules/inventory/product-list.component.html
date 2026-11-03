@@ -75,15 +75,14 @@
       <table class="w-full">
         <thead>
           <tr class="border-b border-outline-variant/10">
-            <th class="th-label text-left">Product Name</th>
-            <th class="th-label text-left">SKU</th>
-            <th class="th-label text-left">Brand</th>
-            <th class="th-label text-left">Category</th>
-            <th class="th-label text-right">MRP</th>
-            <th class="th-label text-right">Price</th>
-            <th class="th-label text-right whitespace-nowrap">In Stock</th>
-            <th class="th-label text-center">Variants</th>
-            <th class="th-label text-right">Actions</th>
+            <th class="th-label !px-4 text-left">Product Name</th>
+            <th class="th-label !px-4 text-left">SKU</th>
+            <th class="th-label !px-4 text-right">MRP</th>
+            <th class="th-label !px-4 text-right">Price</th>
+            <th class="th-label !px-4 text-right whitespace-nowrap">In Stock</th>
+            <th class="th-label !px-4 text-left">Website</th>
+            <th class="th-label !px-4 text-center">Variants</th>
+            <th class="th-label !px-4 text-right">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -93,41 +92,54 @@
               class="border-b border-outline-variant/5 hover:bg-surface-container-high/30 transition-colors cursor-pointer"
             >
               <!-- Product Name -->
-              <td class="px-6 py-4">
-                <span class="text-sm font-semibold text-on-surface">{{ product.name }}</span>
+              <td class="px-4 py-4">
+                <span class="block text-sm font-semibold text-on-surface">{{ product.name }}</span>
+                @if (product.brand?.name || product.category?.name) {
+                  <span class="mt-0.5 block text-xs text-on-surface-variant">
+                    {{ product.brand?.name }}{{ product.brand?.name && product.category?.name ? ' · ' : '' }}{{ product.category?.name }}
+                  </span>
+                }
               </td>
               <!-- SKU -->
-              <td class="px-6 py-4">
-                <code class="px-2 py-0.5 text-xs font-mono bg-surface-container-lowest rounded">{{ product.variants?.[0]?.sku || product.slug || '—' }}</code>
-              </td>
-              <!-- Brand -->
-              <td class="px-6 py-4 text-sm text-on-surface-variant">
-                {{ product.brand?.name || '—' }}
-              </td>
-              <!-- Category -->
-              <td class="px-6 py-4 text-sm text-on-surface-variant">
-                {{ product.category?.name || '—' }}
+              <td class="px-4 py-4">
+                <code class="px-2 py-0.5 text-xs font-mono bg-surface-container-lowest rounded whitespace-nowrap">{{ product.variants?.[0]?.sku || product.slug || '—' }}</code>
               </td>
               <!-- MRP -->
-              <td class="px-6 py-4 text-right">
+              <td class="px-4 py-4 text-right">
                 <span class="text-sm text-on-surface-variant">{{ product.mrp != null ? formatCurrency(+product.mrp) : '—' }}</span>
               </td>
               <!-- Price -->
-              <td class="px-6 py-4 text-right">
+              <td class="px-4 py-4 text-right">
                 <span class="text-sm font-bold text-on-surface">{{ formatCurrency(product.basePrice) }}</span>
               </td>
               <!-- In Stock: pieces on hand at the current branch, across all variants -->
-              <td class="px-6 py-4 text-right whitespace-nowrap">
+              <td class="px-4 py-4 text-right whitespace-nowrap">
                 <span [class]="stockClass(product)">{{ stockOf(product) }}</span>
               </td>
+              <!-- Website: listed on the shop, and whether it has a photo yet -->
+              <td class="px-4 py-4 whitespace-nowrap" [attr.data-testid]="'website-' + product.id">
+                @if (!product.onlineVisible) {
+                  <span class="inline-flex items-center gap-1.5 text-xs text-on-surface-variant" title="Not on the website">
+                    <span class="h-1.5 w-1.5 rounded-full bg-on-surface-variant/50" aria-hidden="true"></span>Off
+                  </span>
+                } @else if (!product._count?.images) {
+                  <span class="inline-flex items-center gap-1.5 text-xs font-medium text-amber-300" title="On the website, but it shows a blank tile until a photo is added">
+                    <span class="h-1.5 w-1.5 rounded-full bg-amber-300" aria-hidden="true"></span>No photo
+                  </span>
+                } @else {
+                  <span class="inline-flex items-center gap-1.5 text-xs font-medium text-green-400" title="On the website">
+                    <span class="h-1.5 w-1.5 rounded-full bg-green-400" aria-hidden="true"></span>Listed
+                  </span>
+                }
+              </td>
               <!-- Variants -->
-              <td class="px-6 py-4 text-center">
+              <td class="px-4 py-4 text-center">
                 <span class="inline-flex items-center justify-center min-w-[28px] px-2 py-0.5 text-xs font-bold font-label bg-primary-container/20 text-primary rounded-full">
                   {{ product._count?.variants || product.variants?.length || 0 }}
                 </span>
               </td>
               <!-- Actions -->
-              <td class="px-6 py-4 text-right">
+              <td class="px-4 py-4 text-right">
                 <div class="relative inline-block">
                   <button
                     (click)="toggleMenu(product.id); $event.stopPropagation()"

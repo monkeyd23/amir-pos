@@ -15,6 +15,8 @@ import { isNativeApp, resolveApiUrl } from './api-url';
  */
 export const environment = {
   production: true,
+  /** The storefront, for "View on website" links. */
+  shopUrl: 'https://shop.sabihasethnic.com',
   get apiUrl(): string {
     return isNativeApp() ? resolveApiUrl() : '/api/v1';
   },

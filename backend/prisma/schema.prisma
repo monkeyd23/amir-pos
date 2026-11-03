@@ -323,8 +323,10 @@ model Product {
   exchangeOnly      Boolean   @default(false)
   isActive          Boolean   @default(true)
   // ─── Storefront (shop module) ───
-  // Listing is opt-in: the counter catalogue is not the web catalogue.
-  onlineVisible     Boolean   @default(false)
+  // Listed on the website. On by default since 03-11-2026 (it was opt-in, and
+  // with no switch in the ERP most new articles never reached the shop); the
+  // product page's "Show on website" switch takes a product off.
+  onlineVisible     Boolean   @default(true)
   // Long-form copy written for the web, distinct from the terse POS name.
   onlineDescription String?   @db.Text
   metaTitle         String?

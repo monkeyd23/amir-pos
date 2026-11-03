@@ -4,5 +4,7 @@ import { resolveApiUrl } from './api-url';
  *  environment.prod.ts (angular.json → fileReplacements). */
 export const environment = {
   production: false,
+  /** The storefront, for "View on website" links. */
+  shopUrl: 'http://localhost:3001',
   apiUrl: resolveApiUrl(),
 };
