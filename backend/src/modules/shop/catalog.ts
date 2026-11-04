@@ -19,6 +19,7 @@ import { chargePrice, mrpFor, isClearanceLine } from '../pos/pricing';
 import { availabilityFor } from './availability';
 import { AGE_BANDS } from '@clothing-erp/shared';
 import { normaliseArticleCode } from '../products/article-code';
+import { priceRange } from './price-range';
 
 // `Prisma.validator` keeps full result-type inference while allowing the
 // mutable arrays Prisma's orderBy expects (a plain `as const` makes them
@@ -260,8 +261,6 @@ export async function listProducts(query: ListQuery, branchId = shopConfig.branc
 
     const inStock = uniqueSizes.filter((v) => v.available > 0);
     const pool = inStock.length > 0 ? inStock : uniqueSizes;
-    const prices = pool.map((v) => v.price);
-    const mrps = pool.map((v) => v.mrp);
 
     return {
       id: p.id,
@@ -271,9 +270,8 @@ export async function listProducts(query: ListQuery, branchId = shopConfig.branc
       category: p.category,
       audience: p.audience,
       image: primaryImage(p.images),
-      priceFrom: prices.length ? Math.min(...prices) : 0,
-      priceTo: prices.length ? Math.max(...prices) : 0,
-      mrpFrom: mrps.length ? Math.min(...mrps) : 0,
+      // Sizes can be priced differently; the card says "From" when they are.
+      ...priceRange(pool),
       /** True when SOME size is buyable — never that a particular size is. */
       inStock: inStock.length > 0,
       /** Sizes a shopper can actually buy today, each carrying its age. */
@@ -387,8 +385,8 @@ export async function getProductBySlug(slug: string, branchId = shopConfig.branc
       height: i.height,
     })),
     variants: uniqueVariants,
-    priceFrom: pricePool.length ? Math.min(...pricePool.map((v) => v.price)) : 0,
-    mrpFrom: pricePool.length ? Math.min(...pricePool.map((v) => v.mrp)) : 0,
+    // The page shows the SELECTED size's price; these lead before one is picked.
+    ...priceRange(pricePool),
     inStock: inStock.length > 0,
     /** "Made in sizes 16 to 30" — the honest range, stock aside. */
     madeInSizes: uniqueVariants.map((v) => ({ size: v.size, ageLabel: v.ageLabel })),

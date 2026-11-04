@@ -10,7 +10,7 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import SizePicker, { SizeOption } from './SizePicker';
 import { rupees, percentOff, sizeWithAge } from '@/lib/format';
-import { SHOP_IDENTITY, DELIVERY } from '@clothing-erp/shared';
+import { SHOP_IDENTITY, DELIVERY, COMMERCE } from '@clothing-erp/shared';
 
 interface Props {
   productName: string;
@@ -19,9 +19,22 @@ interface Props {
   codBlocked: boolean;
   /** False while the shop is browse-only — see shop-config `checkoutEnabled`. */
   checkoutEnabled: boolean;
+  /** Shown only until a size is chosen; after that the size's own price is. */
+  priceFrom: number;
+  priceTo: number;
+  mrpFrom: number;
 }
 
-export default function BuyPanel({ productName, articleCode, variants, codBlocked, checkoutEnabled }: Props) {
+export default function BuyPanel({
+  productName,
+  articleCode,
+  variants,
+  codBlocked,
+  checkoutEnabled,
+  priceFrom,
+  priceTo,
+  mrpFrom,
+}: Props) {
   const router = useRouter();
   const firstInStock = useMemo(() => variants.find((v) => v.inStock) ?? null, [variants]);
   const [selectedId, setSelectedId] = useState<number | null>(firstInStock?.id ?? null);
@@ -32,6 +45,14 @@ export default function BuyPanel({ productName, articleCode, variants, codBlocke
   const selected = variants.find((v) => v.id === selectedId) ?? null;
   const anyInStock = variants.some((v) => v.inStock);
 
+  // The price follows the chosen size, because sizes of one article are often
+  // priced differently (the ERP prices every size on its own). Before a size
+  // is chosen the cheapest leads, marked "From" when the others cost more.
+  const pricesVary = priceTo > priceFrom;
+  const price = selected ? selected.price : priceFrom;
+  const mrp = selected ? selected.mrp : mrpFrom;
+  const off = percentOff(mrp, price);
+
   // With a size chosen, the message carries it — so the shop can answer in one
   // reply instead of asking which one. The article code finds the piece in the
   // ERP's product search, which a display name may not.
@@ -39,7 +60,7 @@ export default function BuyPanel({ productName, articleCode, variants, codBlocke
   const enquiry = selected
     ? `Hello! I'd like the ${article} in size ${selected.size}${
         selected.ageLabel ? ` (${selected.ageLabel})` : ''
-      }. Is it available?`
+      } at ${rupees(selected.price)}. Is it available?`
     : `Hello! I'm looking at the ${article} on your website. Could you help me pick the right size?`;
   const whatsappHref = `https://wa.me/${SHOP_IDENTITY.whatsappNumber}?text=${encodeURIComponent(enquiry)}`;
 
@@ -73,6 +94,28 @@ export default function BuyPanel({ productName, articleCode, variants, codBlocke
 
   return (
     <div className="flex flex-col gap-5">
+      <div>
+        <div className="flex flex-wrap items-baseline gap-3" aria-live="polite">
+          {!selected && pricesVary && <span className="text-[15px] text-muted">From</span>}
+          <span className="tnum text-[30px] font-medium" data-testid="price">{rupees(price)}</span>
+          {off > 0 && (
+            <>
+              <span className="tnum text-[17px] text-[#a49a90] line-through">{rupees(mrp)}</span>
+              <span className="bg-brand px-2 py-0.5 text-[12px] text-white">{off}% off</span>
+            </>
+          )}
+        </div>
+        {selected && pricesVary && (
+          <p className="mt-1 text-[13px] text-body">
+            Price for size {selected.size}
+            {selected.ageLabel ? ` (${selected.ageLabel})` : ''}. Sizes are priced differently.
+          </p>
+        )}
+        <p className="mt-1.5 text-[13px] text-muted">
+          Inclusive of all taxes · {COMMERCE.prepaidDiscountPercent}% more off on prepaid
+        </p>
+      </div>
+
       {selected && (
         <div className="flex items-center gap-2.5">
           {selected.inStock ? (

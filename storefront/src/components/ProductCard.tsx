@@ -7,6 +7,8 @@ export interface ProductCardData {
   slug: string;
   image: { url: string; alt: string | null } | null;
   priceFrom: number;
+  /** Above priceFrom when sizes are priced differently. */
+  priceTo: number;
   mrpFrom: number;
   inStock: boolean;
   availableSizes: { size: string; ageLabel: string | null }[];
@@ -53,6 +55,8 @@ export default function ProductCard({ product }: { product: ProductCardData }) {
       </h3>
 
       <div className="flex flex-wrap items-baseline gap-2">
+        {/* Sizes can cost different amounts; this is the cheapest, so say so. */}
+        {product.priceTo > product.priceFrom && <span className="text-[13px] text-muted">From</span>}
         <span className="tnum text-base font-medium">{rupees(product.priceFrom)}</span>
         {off > 0 && (
           <>

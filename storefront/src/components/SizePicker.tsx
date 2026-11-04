@@ -24,6 +24,9 @@ export interface SizeOption {
   available: number;
   chestInches: number | null;
   lengthInches: number | null;
+  /** This size's own Sale Price and MRP: sizes of one article can differ. */
+  price: number;
+  mrp: number;
 }
 
 export default function SizePicker({

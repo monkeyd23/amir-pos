@@ -4,9 +4,7 @@ import { notFound } from 'next/navigation';
 import { getProduct, getShopConfig } from '@/lib/api';
 import BuyPanel from '@/components/BuyPanel';
 import ProductCard from '@/components/ProductCard';
-import { rupees, percentOff } from '@/lib/format';
 import { SITE_URL } from '@/lib/config';
-import { COMMERCE } from '@clothing-erp/shared';
 
 export const revalidate = 60;
 
@@ -36,8 +34,6 @@ export default async function ProductPage({ params }: Params) {
   const p = res.data;
   const checkoutEnabled = Boolean(cfg.success && cfg.data.checkoutEnabled);
 
-  const off = percentOff(p.mrpFrom, p.priceFrom);
-
   // A sold-out product keeps its URL and returns 200 with an out-of-stock
   // state — a 404 would throw away the search equity every time a size runs out.
   const jsonLd = {
@@ -51,6 +47,7 @@ export default async function ProductPage({ params }: Params) {
       '@type': 'AggregateOffer',
       priceCurrency: 'INR',
       lowPrice: p.priceFrom,
+      highPrice: p.priceTo,
       offerCount: p.variants.length,
       availability: p.inStock
         ? 'https://schema.org/InStock'
@@ -123,24 +120,12 @@ export default async function ProductPage({ params }: Params) {
               </p>
             </div>
 
-            <div>
-              <div className="flex flex-wrap items-baseline gap-3">
-                <span className="tnum text-[30px] font-medium">{rupees(p.priceFrom)}</span>
-                {off > 0 && (
-                  <>
-                    <span className="tnum text-[17px] text-[#a49a90] line-through">{rupees(p.mrpFrom)}</span>
-                    <span className="bg-brand px-2 py-0.5 text-[12px] text-white">{off}% off</span>
-                  </>
-                )}
-              </div>
-              <p className="mt-1.5 text-[13px] text-muted">
-                Inclusive of all taxes · {COMMERCE.prepaidDiscountPercent}% more off on prepaid
-              </p>
-            </div>
-
             <BuyPanel
               productName={p.name}
               articleCode={p.articleCode}
+              priceFrom={p.priceFrom}
+              priceTo={p.priceTo}
+              mrpFrom={p.mrpFrom}
               variants={p.variants}
               codBlocked={p.codBlocked}
               checkoutEnabled={checkoutEnabled}
