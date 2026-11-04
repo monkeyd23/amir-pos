@@ -174,9 +174,10 @@ export async function listProducts(query: ListQuery, branchId = shopConfig.branc
   if (query.category) where.category = { slug: query.category };
   if (query.audience) where.audience = query.audience;
   if (query.q) {
-    const code = normaliseArticleCode(query.q);
+    // A shopper who types the article code from a tag or a chat finds it. Only
+    // as typed in full (three digits or more): "36" is a size, not article 036.
+    const code = query.q.trim().length >= 3 ? normaliseArticleCode(query.q) : null;
     where.OR = [
-      // A shopper who types the article code from a tag or a chat finds it.
       ...(code ? [{ articleCode: code }] : []),
       { name: { contains: query.q, mode: 'insensitive' } },
       { onlineDescription: { contains: query.q, mode: 'insensitive' } },

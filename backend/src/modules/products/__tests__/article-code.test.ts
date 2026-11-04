@@ -1,14 +1,17 @@
 import { normaliseArticleCode } from '../article-code';
 
 describe('normaliseArticleCode', () => {
-  it('accepts a code however it was typed', () => {
-    expect(normaliseArticleCode('K7M2Q')).toBe('K7M2Q');
-    expect(normaliseArticleCode('k7m2q')).toBe('K7M2Q');
-    expect(normaliseArticleCode(' k7m 2q ')).toBe('K7M2Q');
+  it('reads a code with or without its leading zeros', () => {
+    expect(normaliseArticleCode('007')).toBe('007');
+    expect(normaliseArticleCode('7')).toBe('007');
+    expect(normaliseArticleCode(' 0 7 ')).toBe('007');
+    expect(normaliseArticleCode('200')).toBe('200');
+    expect(normaliseArticleCode('1000')).toBe('1000');
+    expect(normaliseArticleCode('01000')).toBe('1000');
   });
 
   it('refuses what can never be a code', () => {
-    for (const bad of ['', 'K7M2', 'K7M2QX', 'KAM2Q', 'K0M2Q', 'K1M2Q', 'organza-cut-slevee', 'K7M2-']) {
+    for (const bad of ['', '0', '000', 'K7M2Q', '12a', '-5', '1.5', 'organza-cut-slevee', '123456789']) {
       expect(normaliseArticleCode(bad)).toBeNull();
     }
   });

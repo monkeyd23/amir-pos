@@ -1,5 +1,6 @@
 import prisma from '../../config/database';
 import { AppError } from '../../middleware/errorHandler';
+import { normaliseArticleCode } from './article-code';
 import { slugify, generateSKU, nextBarcodes, getPagination, buildPaginationMeta } from '../../utils/helpers';
 import { hsnForCategory } from '../../utils/tax';
 import { MovementType } from '@prisma/client';
@@ -75,14 +76,16 @@ export const listProducts = async (query: ListProductsQuery, branchId: number) =
     where.categoryId = parseInt(query.categoryId, 10);
   }
   if (query.search) {
+    const articleCode = normaliseArticleCode(query.search);
     // Name / SKU / lot match on substring (natural for text + partial-code lookup).
     // BARCODE matches EXACTLY only — a 13-char barcode like "SE05895" otherwise
     // shows up for an unrelated SKU search like "895".
     where.OR = [
       { name: { contains: query.search, mode: 'insensitive' } },
       { slug: { contains: query.search, mode: 'insensitive' } },
-      // The article code is exact, like the barcode, for the same reason.
-      { articleCode: { equals: query.search.trim(), mode: 'insensitive' } },
+      // The article code is exact, like the barcode, for the same reason; "7"
+      // and "007" both find article 007.
+      ...(articleCode ? [{ articleCode }] : []),
       {
         variants: {
           some: {

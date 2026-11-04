@@ -301,11 +301,12 @@ model Product {
   categoryId        Int
   name              String
   slug              String    @unique
-  // Short permanent code for the article (all its sizes share it), e.g. K7M2Q.
+  // Short permanent code for the article (all its sizes share it): 001, 002, …
+  // in the order products are created, growing past 999 as 1000. Stored as
+  // text so the leading zeros people see are the code itself.
   // shop.sabihasethnic.com/a/<code> lands on the product page and keeps working
   // after a rename changes the slug. The database assigns it on insert
-  // (`new_article_code()`, five characters from digits and consonants, so it
-  // never spells a word), which covers every path that creates products.
+  // (`new_article_code()`), which covers every path that creates products.
   articleCode       String    @unique @default(dbgenerated("new_article_code()")) @db.VarChar(8)
   description       String?
   // §13.3 — MRP is the printed list price; basePrice is the effective Sale Price

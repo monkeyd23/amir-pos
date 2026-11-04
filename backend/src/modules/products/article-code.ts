@@ -1,17 +1,21 @@
 /**
- * The article code: five characters that name a product (all its sizes) for
- * good, e.g. K7M2Q. The database assigns it (`new_article_code()` in the
- * migration that added it); this module only reads what people type.
+ * The article code: a number that names a product (all its sizes) for good,
+ * shown padded to three digits (001, 002, …, 999, 1000). The database assigns
+ * it (`new_article_code()`); this module only reads what people type.
  */
 
-/** Digits 2-9 and consonants: no vowels, so a code never spells a word, and no 0 or 1. */
-export const ARTICLE_CODE = /^[2-9BCDFGHJKMNPQRSTVWXYZ]{5}$/;
+/** A stored code: at least three digits, zero-padded. */
+export const ARTICLE_CODE = /^\d{3,8}$/;
 
 /**
  * The code in its stored form, or null when the input cannot be one. People
- * type codes in lower case and with stray spaces, so both are forgiven.
+ * drop the leading zeros and add stray spaces, so "7", "07" and " 007 " are
+ * all article 007.
  */
 export function normaliseArticleCode(input: string): string | null {
-  const code = input.replace(/\s+/g, '').toUpperCase();
-  return ARTICLE_CODE.test(code) ? code : null;
+  const digits = input.replace(/\s+/g, '');
+  if (!/^\d{1,8}$/.test(digits)) return null;
+  const n = String(parseInt(digits, 10));
+  if (n === '0') return null;
+  return n.padStart(3, '0');
 }
