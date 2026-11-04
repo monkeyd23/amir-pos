@@ -116,9 +116,11 @@ decision, not a coding one. Set `SHOP_COD_ENABLED=true` once it is made.
 
 ### What Amir does day to day
 
-**List a product:** set `products.onlineVisible = true`. Nothing appears on the
-website until someone does this — the counter catalogue is deliberately not the
-web catalogue. (An ERP screen for this is Phase 6; today it is a SQL update.)
+**List a product:** turn on "Show on website" in the product page's "On the
+website" section (owner or manager). Listing is opt-in: a new product stays off
+the website until someone does this, because the counter catalogue is
+deliberately not the web catalogue. The product list's Website column shows
+Listed, No photo or Off.
 
 **Unlist everything, if ever needed:**
 ```sql
