@@ -68,6 +68,10 @@ export const listProducts = (params: Record<string, string | undefined> = {}) =>
 export const getProduct = (slug: string) =>
   request<any>(`/catalog/products/${encodeURIComponent(slug)}`, { revalidate: 60 });
 
+/** Which product page an article code (shop.sabihasethnic.com/a/<code>) lands on. */
+export const resolveArticle = (code: string) =>
+  request<{ slug: string }>(`/catalog/articles/${encodeURIComponent(code)}`, { revalidate: 60 });
+
 // ─── Shopper state (never cached) ──────────────────────────────────────────
 
 export const getCart = () => request<any>('/cart');

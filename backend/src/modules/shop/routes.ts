@@ -5,6 +5,7 @@ import { shopAuthOptional, shopAuthRequired, withCart } from './middleware';
 import {
   listProductsSchema,
   productSlugSchema,
+  articleCodeSchema,
   addItemSchema,
   updateItemSchema,
   otpRequestSchema,
@@ -33,6 +34,10 @@ router.get('/catalog/products', validate(listProductsSchema), (q, s, n) =>
 );
 router.get('/catalog/products/:slug', validate(productSlugSchema), (q, s, n) =>
   shopController.getProduct(q, s, n)
+);
+// shop.sabihasethnic.com/a/<code>: which product page an article code lands on.
+router.get('/catalog/articles/:code', validate(articleCodeSchema), (q, s, n) =>
+  shopController.resolveArticle(q, s, n)
 );
 
 // ─── Cart ──────────────────────────────────────────────────────────────────

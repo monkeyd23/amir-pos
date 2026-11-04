@@ -39,6 +39,7 @@ interface Product {
   taxRate?: number;
   isActive: boolean;
   onlineVisible: boolean;
+  articleCode: string;
   brand?: { id: number; name: string };
   category?: { id: number; name: string };
   variants: Variant[];
@@ -156,6 +157,11 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
   /** Variants reflected in the view — optionally filtered to in-stock only.
    *  Drives the header count, the totals cards, and the variants table so they
    *  all stay consistent with the in-stock-only toggle. */
+  /** A colour name as CSS knows it: "Dark Blue" is `darkblue`. Unknown names paint nothing. */
+  swatch(color: string): string {
+    return color.toLowerCase().replace(/\s+/g, '');
+  }
+
   get displayedVariants(): Variant[] {
     const variants = this.product?.variants ?? [];
     return this.showInStockOnly ? variants.filter((v) => this.getStock(v) > 0) : variants;

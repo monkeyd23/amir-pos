@@ -117,6 +117,10 @@ export default async function ProductPage({ params }: Params) {
                   {[p.audience, p.category.name].filter(Boolean).join(' · ')}
                 </p>
               )}
+              {/* Shoppers quote it in a call or a chat, and it finds the piece in search. */}
+              <p className="mt-1 text-[12.5px] text-muted">
+                Article code <span className="font-medium tracking-wider text-body">{p.articleCode}</span>
+              </p>
             </div>
 
             <div>
@@ -136,6 +140,7 @@ export default async function ProductPage({ params }: Params) {
 
             <BuyPanel
               productName={p.name}
+              articleCode={p.articleCode}
               variants={p.variants}
               codBlocked={p.codBlocked}
               checkoutEnabled={checkoutEnabled}

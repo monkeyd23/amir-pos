@@ -64,6 +64,26 @@ const MAX_PHOTOS = 12;
               </span>
             }
           </p>
+          @if (articleCode) {
+            <p class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-on-surface-variant" data-testid="article-code">
+              <span>Article code</span>
+              <span class="font-mono font-semibold tracking-wider text-on-surface">{{ articleCode }}</span>
+              <span aria-hidden="true">·</span>
+              <span class="font-mono text-xs">{{ shopHost }}/a/{{ articleCode }}</span>
+              <button
+                type="button"
+                (click)="copyLink()"
+                class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold text-primary hover:bg-primary/10 cursor-pointer"
+                data-testid="copy-article-link"
+              >
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">{{ copied ? 'check' : 'content_copy' }}</span>
+                {{ copied ? 'Copied' : 'Copy link' }}
+              </button>
+            </p>
+            @if (!onWebsite()) {
+              <p class="mt-1 text-xs text-on-surface-variant">The link opens the product once it is listed.</p>
+            }
+          }
         </div>
 
         @if (canEdit) {
@@ -222,11 +242,15 @@ export class ProductPhotosComponent implements OnChanges {
   /** The website only ever shows active products. */
   @Input() active = true;
   @Input() slug: string | null | undefined = null;
+  /** Permanent: <shop>/a/<code> lands on the product page even after a rename. */
+  @Input() articleCode: string | null | undefined = null;
   @Output() listedChange = new EventEmitter<boolean>();
 
   readonly shopUrl = environment.shopUrl;
   readonly shopHost = environment.shopUrl.replace(/^https?:\/\//, '');
   savingListed = false;
+  copied = false;
+  private copiedTimer?: ReturnType<typeof setTimeout>;
 
   readonly maxPhotos = MAX_PHOTOS;
   photos: ProductPhoto[] = [];
@@ -288,6 +312,21 @@ export class ProductPhotosComponent implements OnChanges {
         this.notify.error('Could not change the website listing');
       },
     });
+  }
+
+  articleLink(): string {
+    return `${this.shopUrl}/a/${this.articleCode}`;
+  }
+
+  copyLink(): void {
+    navigator.clipboard.writeText(this.articleLink()).then(
+      () => {
+        this.copied = true;
+        clearTimeout(this.copiedTimer);
+        this.copiedTimer = setTimeout(() => (this.copied = false), 2000);
+      },
+      () => this.notify.error('Could not copy. The link is ' + this.articleLink())
+    );
   }
 
   activeUploads(): number {

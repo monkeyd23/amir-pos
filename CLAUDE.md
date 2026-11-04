@@ -303,6 +303,12 @@ position 0 on every change, because the storefront orders by it.
 Storage is local disk behind nginx for now (`docs/deploy-notes.md`); moving to
 object storage is a second `MediaStorage` plus a copy keyed on `storageKey`.
 
+Every product also has a permanent `articleCode` (five characters, e.g. K7M2Q),
+assigned by the DATABASE (`new_article_code()` default) so imports and seeds get
+one too. `shop.sabihasethnic.com/a/<code>` redirects to `/p/<slug>`; use it for
+anything printed or shared, because the slug follows the name and changes on a
+rename. Listing on the website is opt-in (`onlineVisible` defaults to false).
+
 ### 8. ts-node-dev sometimes misses file changes
 If you edit a file and don't see `[INFO] Restarting` in the backend log, force a restart. The `--respawn` flag isn't perfectly reliable. `touch` doesn't always work; you may need to modify file content (add/remove a blank line).
 

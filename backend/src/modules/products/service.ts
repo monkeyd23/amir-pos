@@ -81,6 +81,8 @@ export const listProducts = async (query: ListProductsQuery, branchId: number) =
     where.OR = [
       { name: { contains: query.search, mode: 'insensitive' } },
       { slug: { contains: query.search, mode: 'insensitive' } },
+      // The article code is exact, like the barcode, for the same reason.
+      { articleCode: { equals: query.search.trim(), mode: 'insensitive' } },
       {
         variants: {
           some: {

@@ -23,6 +23,10 @@ export const productSlugSchema = z.object({
   params: z.object({ slug: z.string().min(1) }),
 });
 
+export const articleCodeSchema = z.object({
+  params: z.object({ code: z.string().min(1).max(20) }),
+});
+
 export const addItemSchema = z.object({
   body: z.object({
     variantId: z.number().int().positive(),

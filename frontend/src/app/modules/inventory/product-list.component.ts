@@ -23,6 +23,8 @@ interface Product {
   _count?: { variants?: number; images?: number };
   /** Listed on the website. */
   onlineVisible?: boolean;
+  /** Permanent short code; the website opens the product at /a/<code>. */
+  articleCode?: string;
   // Pieces on hand at the branch in context, summed over the product's
   // variants. Served by GET /products, which scopes stock to the same branch
   // the rest of the app uses.
@@ -186,6 +188,10 @@ export class ProductListComponent implements OnInit, OnDestroy {
       (sum, p) => sum + (p._count?.variants || p.variants?.length || 0),
       0
     );
+  }
+
+  brandAndCategory(product: Product): string {
+    return [product.brand?.name, product.category?.name].filter(Boolean).join(' · ');
   }
 
   onSearch(term: string): void {

@@ -94,9 +94,13 @@
               <!-- Product Name -->
               <td class="px-4 py-4">
                 <span class="block text-sm font-semibold text-on-surface">{{ product.name }}</span>
-                @if (product.brand?.name || product.category?.name) {
+                @if (product.articleCode || brandAndCategory(product)) {
                   <span class="mt-0.5 block text-xs text-on-surface-variant">
-                    {{ product.brand?.name }}{{ product.brand?.name && product.category?.name ? ' · ' : '' }}{{ product.category?.name }}
+                    @if (product.articleCode) {
+                      <span class="font-mono font-semibold tracking-wider text-on-surface/80" title="Article code">{{ product.articleCode }}</span>
+                      @if (brandAndCategory(product)) { · }
+                    }
+                    {{ brandAndCategory(product) }}
                   </span>
                 }
               </td>

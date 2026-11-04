@@ -301,6 +301,12 @@ model Product {
   categoryId        Int
   name              String
   slug              String    @unique
+  // Short permanent code for the article (all its sizes share it), e.g. K7M2Q.
+  // shop.sabihasethnic.com/a/<code> lands on the product page and keeps working
+  // after a rename changes the slug. The database assigns it on insert
+  // (`new_article_code()`, five characters from digits and consonants, so it
+  // never spells a word), which covers every path that creates products.
+  articleCode       String    @unique @default(dbgenerated("new_article_code()")) @db.VarChar(8)
   description       String?
   // §13.3 — MRP is the printed list price; basePrice is the effective Sale Price
   // (auto-calculated as MRP − 10% at entry). Both are printed on the barcode label.

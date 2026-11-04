@@ -38,6 +38,14 @@ export const shopController = {
     }
   },
 
+  async resolveArticle(req: ShopRequest, res: Response, next: NextFunction) {
+    try {
+      ok(res, await catalog.resolveArticleCode(req.params.code));
+    } catch (e) {
+      next(e);
+    }
+  },
+
   async facets(_req: ShopRequest, res: Response, next: NextFunction) {
     try {
       ok(res, await catalog.getFacets());

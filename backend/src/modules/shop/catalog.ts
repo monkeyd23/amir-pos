@@ -18,6 +18,7 @@ import { shopConfig } from '../../config/shop';
 import { chargePrice, mrpFor, isClearanceLine } from '../pos/pricing';
 import { availabilityFor } from './availability';
 import { AGE_BANDS } from '@clothing-erp/shared';
+import { normaliseArticleCode } from '../products/article-code';
 
 // `Prisma.validator` keeps full result-type inference while allowing the
 // mutable arrays Prisma's orderBy expects (a plain `as const` makes them
@@ -173,7 +174,10 @@ export async function listProducts(query: ListQuery, branchId = shopConfig.branc
   if (query.category) where.category = { slug: query.category };
   if (query.audience) where.audience = query.audience;
   if (query.q) {
+    const code = normaliseArticleCode(query.q);
     where.OR = [
+      // A shopper who types the article code from a tag or a chat finds it.
+      ...(code ? [{ articleCode: code }] : []),
       { name: { contains: query.q, mode: 'insensitive' } },
       { onlineDescription: { contains: query.q, mode: 'insensitive' } },
       { brand: { name: { contains: query.q, mode: 'insensitive' } } },
@@ -292,6 +296,22 @@ export async function listProducts(query: ListQuery, branchId = shopConfig.branc
   };
 }
 
+/**
+ * The product page an article code lands on. Only a listed, active product
+ * resolves: an unlisted one is as invisible here as on its own page.
+ */
+export async function resolveArticleCode(input: string) {
+  const code = normaliseArticleCode(input);
+  const product = code
+    ? await prisma.product.findFirst({
+        where: { articleCode: code, isActive: true, onlineVisible: true },
+        select: { slug: true },
+      })
+    : null;
+  if (!product) throw new AppError('Product not found', 404);
+  return { slug: product.slug };
+}
+
 /** Product detail, with per-size availability and measurements. */
 export async function getProductBySlug(slug: string, branchId = shopConfig.branchId) {
   const product = (await prisma.product.findFirst({
@@ -351,6 +371,7 @@ export async function getProductBySlug(slug: string, branchId = shopConfig.branc
     id: product.id,
     name: product.name,
     slug: product.slug,
+    articleCode: product.articleCode,
     description: product.onlineDescription || product.description,
     metaTitle: product.metaTitle,
     metaDescription: product.metaDescription,

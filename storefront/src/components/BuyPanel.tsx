@@ -14,13 +14,14 @@ import { SHOP_IDENTITY, DELIVERY } from '@clothing-erp/shared';
 
 interface Props {
   productName: string;
+  articleCode: string;
   variants: SizeOption[];
   codBlocked: boolean;
   /** False while the shop is browse-only — see shop-config `checkoutEnabled`. */
   checkoutEnabled: boolean;
 }
 
-export default function BuyPanel({ productName, variants, codBlocked, checkoutEnabled }: Props) {
+export default function BuyPanel({ productName, articleCode, variants, codBlocked, checkoutEnabled }: Props) {
   const router = useRouter();
   const firstInStock = useMemo(() => variants.find((v) => v.inStock) ?? null, [variants]);
   const [selectedId, setSelectedId] = useState<number | null>(firstInStock?.id ?? null);
@@ -32,12 +33,14 @@ export default function BuyPanel({ productName, variants, codBlocked, checkoutEn
   const anyInStock = variants.some((v) => v.inStock);
 
   // With a size chosen, the message carries it — so the shop can answer in one
-  // reply instead of asking which one.
+  // reply instead of asking which one. The article code finds the piece in the
+  // ERP's product search, which a display name may not.
+  const article = `"${productName}" (article ${articleCode})`;
   const enquiry = selected
-    ? `Hello! I'd like the "${productName}" in size ${selected.size}${
+    ? `Hello! I'd like the ${article} in size ${selected.size}${
         selected.ageLabel ? ` (${selected.ageLabel})` : ''
       }. Is it available?`
-    : `Hello! I'm looking at "${productName}" on your website. Could you help me pick the right size?`;
+    : `Hello! I'm looking at the ${article} on your website. Could you help me pick the right size?`;
   const whatsappHref = `https://wa.me/${SHOP_IDENTITY.whatsappNumber}?text=${encodeURIComponent(enquiry)}`;
 
   async function addToBag(goToCheckout = false) {
