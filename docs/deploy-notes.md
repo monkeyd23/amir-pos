@@ -48,7 +48,34 @@ Order of work for a schema change:
    Prisma client, nothing more.
 3. Then run `./deploy/push.sh`.
 
-Take a dump before any schema change regardless.
+Take a dump before any schema change regardless, into `/var/backups/amir-pos/`.
+The Prisma `DATABASE_URL` ends in `?schema=public`, which `pg_dump` refuses, so
+strip it (`pg_dump --dbname="${URL%%\?*}"`), and use `set -o pipefail` so a failed
+dump is not hidden behind a valid empty `.gz`.
+
+## Backups
+
+Database dumps are taken by hand before schema changes and other risky work;
+nothing dumps on a schedule. They live in `/var/backups/amir-pos/` (pre-release
+dumps) and `/root/db-backups/` (one-off repair and pre-staging dumps).
+
+Since 28-11-2026 a daily root cron prunes them so the disk never fills:
+`/etc/cron.d/amir-pos-backup-prune` (22:30 UTC, 04:00 IST) runs
+`/usr/local/sbin/amir-pos-backup-prune`; both are copies of
+`deploy/amir-pos-backup-prune.cron` and `deploy/backup-prune.sh`. In each of
+the two folders it deletes `*.sql.gz`, `*.dump` and `*.csv` older than 7 days,
+except the newest file there, which is always kept however old. What it removes
+goes to syslog: `journalctl -t amir-pos-backup-prune`.
+
+First run, 28-11-2026: disk 9.6G of 193G used (5%) before and after; it removed
+seven pre-migration dumps from 15-10 to 04-11 in `/var/backups/amir-pos/` and the
+04-09 repair dump and migrations CSV in `/root/db-backups/` (about 6 MB), keeping
+`pre-kan6-20261127T212825Z.sql.gz` and `amir_pos_20261127_194319_pre-staging.dump`.
+
+Not covered, on purpose: loose files in `/root` (old `*.sql.gz`, `*.tgz` build
+archives and `amir-pos-stripped-20260829.tgz`, about 15 MB, the newest from
+August) and `/root/backups/`. Clear those by hand if wanted. The media folder
+(`/opt/amir-pos/media`) is not in any dump.
 
 ### Why some rows say "baselined 2026-09-04"
 
@@ -78,10 +105,10 @@ date fix in August.
 
 The repair itself ran as one transaction: delete the unfinished row, insert 13
 rows recording the hand-applied migrations with their real sha256 checksums.
-Both services stayed up throughout, with zero restarts. Pre-change backups are
-on the box at `/root/db-backups/`: `amir_pos_20260904_175740.dump` (the full
-database) and `prisma_migrations_20260904_175740.csv` (the history table as it
-was).
+Both services stayed up throughout, with zero restarts. Pre-change backups were
+kept on the box at `/root/db-backups/` (`amir_pos_20260904_175740.dump` and
+`prisma_migrations_20260904_175740.csv`) until the backup prune removed them on
+28-11-2026 (see "Backups").
 
 ### `deploy/sql/`
 

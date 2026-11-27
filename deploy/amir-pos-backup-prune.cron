@@ -1,0 +1,6 @@
+# Daily prune of old database backups (deploy/backup-prune.sh). 22:30 UTC is
+# 04:00 in India, when the shop is shut.
+# Install: cp deploy/amir-pos-backup-prune.cron /etc/cron.d/amir-pos-backup-prune
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+30 22 * * * root /usr/local/sbin/amir-pos-backup-prune
