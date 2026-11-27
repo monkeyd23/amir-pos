@@ -3,6 +3,11 @@ import { authenticate, authorize } from '../../middleware/auth';
 import { AuthRequest } from '../../middleware/auth';
 import { getSetting, setSetting } from './service';
 import { isOwnerPinSet, setOwnerPin } from '../../services/owner-pin';
+import {
+  MAX_RETURN_WINDOW_DAYS,
+  RETURN_WINDOW_SETTING,
+  returnWindowDays,
+} from '../pos/return-window';
 import { recordAudit } from '../../services/audit';
 import prisma from '../../config/database';
 import {
@@ -55,10 +60,11 @@ router.put(
   }
 );
 
-// Bug#2 — refund/return window in days (default 15). Exchanges stay at 15.
+// The return window in days (default 15). It governs refunds AND exchanges
+// (`pos/return-window.ts`).
 router.get('/return-window', async (_req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    res.json({ success: true, data: { returnWindowDays: await getSetting<number>('returnWindowDays', 15) } });
+    res.json({ success: true, data: { returnWindowDays: await returnWindowDays() } });
   } catch (error) {
     next(error);
   }
@@ -69,10 +75,13 @@ router.put(
   async (req: AuthRequest, res: Response, next: NextFunction) => {
     try {
       const days = Number(req.body.returnWindowDays);
-      if (!Number.isInteger(days) || days < 0 || days > 365) {
-        return res.status(400).json({ success: false, error: 'returnWindowDays must be an integer 0–365' });
+      if (!Number.isInteger(days) || days < 0 || days > MAX_RETURN_WINDOW_DAYS) {
+        return res.status(400).json({
+          success: false,
+          error: `The return window must be a whole number of days from 0 to ${MAX_RETURN_WINDOW_DAYS}`,
+        });
       }
-      await setSetting('returnWindowDays', days);
+      await setSetting(RETURN_WINDOW_SETTING, days);
       res.json({ success: true, data: { returnWindowDays: days }, message: 'Return window updated' });
     } catch (error) {
       next(error);

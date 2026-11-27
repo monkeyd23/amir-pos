@@ -9,7 +9,7 @@ import { LoadingSpinnerComponent } from '../../shared/loading-spinner/loading-sp
 import { ReturnDialogComponent } from './return-dialog.component';
 import { ReceiptPrintService } from '../../shared/receipt-print.service';
 import { AuthService } from '../../core/services/auth.service';
-import { formatIstDateTime, refundRule } from '@clothing-erp/shared';
+import { ReturnWindow, formatDdMmYyyy, formatIstDateTime, refundRule, returnWindowClosedMessage } from '@clothing-erp/shared';
 
 interface SaleItem {
   id: number;
@@ -88,6 +88,7 @@ interface Sale {
   exchangeCreditAmount?: number | string | null;
   exchangeReturnId?: number | null;
   exchangeReturn?: ExchangeReturn | null;
+  returnWindow?: ReturnWindow | null;
 }
 
 interface SaleResponse {
@@ -353,10 +354,30 @@ export class SaleDetailComponent implements OnInit {
   }
 
   get canReturn(): boolean {
+    return this.hasReturnableGoods && !this.returnWindowClosed;
+  }
+
+  private get hasReturnableGoods(): boolean {
     return (
       (this.sale?.status === 'completed' || this.sale?.status === 'partially_returned') &&
       this.returnableItems.length > 0
     );
+  }
+
+  private get returnWindowClosed(): boolean {
+    return !!this.sale?.returnWindow && !this.sale.returnWindow.open;
+  }
+
+  /** Shown in place of the refund button once the bill is past the Settings
+   *  return window, so nobody fills in a refund the server will refuse. */
+  get returnWindowNote(): string | null {
+    const s = this.sale;
+    if (!s?.returnWindow || !this.hasReturnableGoods || !this.returnWindowClosed) return null;
+    return returnWindowClosedMessage('refund', s.saleNumber, s.returnWindow);
+  }
+
+  get returnWindowLastDay(): string {
+    return formatDdMmYyyy(this.sale?.returnWindow?.lastDay);
   }
 
   private lineUnreturned(item: SaleItem): boolean {

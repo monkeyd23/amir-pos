@@ -39,6 +39,15 @@
           <span class="material-symbols-outlined text-lg">undo</span>
           Process Return / Refund
         </button>
+      } @else if (returnWindowNote) {
+        <span
+          data-testid="return-window-closed"
+          [title]="returnWindowNote"
+          class="flex items-center gap-2 px-4 py-2.5 text-sm font-medium font-body text-on-surface-variant bg-surface-container-high/50 border border-outline-variant/20 rounded-xl"
+        >
+          <span class="material-symbols-outlined text-lg">event_busy</span>
+          Return window closed on {{ returnWindowLastDay }}
+        </span>
       }
     </div>
   </div>

@@ -231,13 +231,13 @@
       </div>
     </div>
 
-    <!-- Bug#2 — Returns Policy: refund/return window -->
+    <!-- Returns Policy: one window for refunds and exchanges -->
     <div class="bg-surface-container rounded-xl p-6 mt-4">
       <div class="flex items-center gap-2 mb-4">
         <span class="material-symbols-outlined text-primary">event_repeat</span>
         <h3 class="text-base font-headline font-bold text-on-surface">Returns Policy</h3>
       </div>
-      <label class="block text-xs font-semibold font-body text-on-surface-variant mb-2">Refund / Return window (days)</label>
+      <label class="block text-xs font-semibold font-body text-on-surface-variant mb-2">Return and exchange window (days)</label>
       <div class="flex items-center gap-3">
         <input
           type="number" min="0" max="365"
@@ -253,7 +253,7 @@
           {{ savingReturnWindow ? 'Saving…' : 'Save' }}
         </button>
       </div>
-      <p class="mt-2 text-[11px] text-on-surface-variant/70">A refund/return is allowed within this many days of the sale. Exchanges use a fixed 15-day window.</p>
+      <p class="mt-2 text-[11px] text-on-surface-variant/70">Goods can be refunded or exchanged up to this many days after the date on the bill. 0 means same day only.</p>
     </div>
 
     <!-- §8.3 — EOD variance threshold -->

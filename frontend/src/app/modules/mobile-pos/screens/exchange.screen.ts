@@ -7,6 +7,7 @@ import { ReasonPickerComponent } from '../components/reason-picker.component';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService } from '../../../core/services/api.service';
 import { NotificationService } from '../../../core/services/notification.service';
+import { ReturnWindow, returnWindowClosedMessage } from '@clothing-erp/shared';
 import { MobileScannerService } from '../services/mobile-scanner.service';
 import { OfflineService } from '../../../core/services/offline.service';
 
@@ -52,6 +53,7 @@ interface Sale {
   items: SaleItem[];
   customer?: SaleCustomer | null;
   priorExchange?: PriorExchange | null;
+  returnWindow?: ReturnWindow | null;
 }
 
 interface OverrideApproval {
@@ -152,6 +154,20 @@ interface NewItem {
           </div>
         } @else {
           <div class="exchange-body">
+            <!-- Past the Settings return window: the server would refuse, so
+                 say so before anything is picked. -->
+            @if (windowClosedMessage(); as closed) {
+              <section class="bill-section">
+                <div class="policy-block">
+                  <div class="policy-block__head">
+                    <span class="material-icons">event_busy</span>
+                    <span>Return window closed</span>
+                  </div>
+                  <p class="policy-block__body">{{ closed }}.</p>
+                </div>
+              </section>
+            }
+
             <!-- §0 one exchange per bill. Shown only when the bill has already
                  been exchanged; a first exchange sees none of this. -->
             @if (priorExchange(); as prior) {
@@ -1050,7 +1066,16 @@ export class MobileExchangeScreen implements OnInit {
     return 'Even exchange';
   });
 
+  /** Set once the bill is past the Settings return window. */
+  readonly windowClosedMessage = computed(() => {
+    const s = this.sale();
+    return s?.returnWindow && !s.returnWindow.open
+      ? returnWindowClosedMessage('exchange', s.saleNumber, s.returnWindow)
+      : null;
+  });
+
   readonly canSubmit = computed(() => {
+    if (this.windowClosedMessage()) return false;
     // §0: a bill that has already been exchanged stays blocked until a
     // manager or owner approves. A first exchange is unaffected.
     if (this.exchangeBlocked()) return false;
