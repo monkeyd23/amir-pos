@@ -3,6 +3,7 @@ import { Prata, Jost } from 'next/font/google';
 import './globals.css';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
+import StagingBanner from '@/components/StagingBanner';
 import { SITE_URL } from '@/lib/config';
 import { SHOP_IDENTITY } from '@clothing-erp/shared';
 
@@ -40,6 +41,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en-IN" className={`${display.variable} ${body.variable}`}>
       <body className="flex min-h-screen flex-col">
+        <StagingBanner />
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-ink focus:px-4 focus:py-2 focus:text-white"

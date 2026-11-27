@@ -157,7 +157,7 @@ interface CheckoutResponse {
     .checkout-screen {
       display: flex;
       flex-direction: column;
-      min-height: 100vh;
+      min-height: var(--app-height, 100vh);
     }
 
     .icon-btn {

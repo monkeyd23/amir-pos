@@ -136,6 +136,13 @@ on one box cannot share. This list is complete.
     Staging never loads a photo from prod, and photos uploaded or deleted on staging touch only
     staging's folder.
 
+**Told apart on screen** (KAN-7):
+
+17. Every staging screen, ERP and website, carries a striped amber "Staging" banner along the top.
+    It is decided from the hostname (`isStagingHost` in `shared/src/staging.ts`), not from data or
+    `.env`, because those are copies of prod's. Nothing has to be set on the box. The website reads
+    its baked `SHOP_SITE_URL`, so the banner is in the server-rendered HTML.
+
 What is deliberately **not** different: payment provider (prod has none configured, staging the
 same), `NODE_ENV`, `SHOP_CHECKOUT_ENABLED` (false on both), staff accounts and the Owner PIN,
 prices, stock, bills, customer names.

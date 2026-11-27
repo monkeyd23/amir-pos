@@ -47,7 +47,7 @@
     </div>
 
     <div class="overflow-auto border border-outline-variant/20 rounded-xl"
-      [class]="fullscreen ? 'max-h-[calc(100vh-6rem)] flex-1' : 'max-h-[70vh]'">
+      [class]="fullscreen ? 'max-h-[calc(var(--app-height,100vh)-6rem)] flex-1' : 'max-h-[70vh]'">
       <table appResizableCols class="w-full text-xs whitespace-nowrap">
         <thead class="text-[10px] uppercase tracking-wider text-on-surface-variant [&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-surface-container-high">
           <tr>

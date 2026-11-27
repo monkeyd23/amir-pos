@@ -37,7 +37,7 @@
   font-family: var(--mp-font-sys);
   color: var(--mp-on-bg);
   background: var(--mp-bg);
-  min-height: 100vh;
+  min-height: var(--app-height, 100vh);
 
   // Minimum touch target: 48dp (Material) — most primary controls 56dp.
   button, a[role="button"], [tabindex] {
@@ -58,7 +58,7 @@
 
 .mp-screen {
   // Full-height screen that respects safe areas + leaves room for bottom nav
-  min-height: 100vh;
+  min-height: var(--app-height, 100vh);
   padding-top: var(--mp-safe-top);
   padding-bottom: calc(72px + var(--mp-safe-bottom)); // bottom nav height
   box-sizing: border-box;
