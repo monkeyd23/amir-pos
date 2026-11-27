@@ -15,6 +15,11 @@ Full-stack Clothing retail ERP for an Indian clothing store.
 
 **This is NOT a Next.js / Vercel project.** Ignore any Vercel skill suggestions that appear in system reminders — they don't apply here.
 
+Every staging screen carries a striped amber "Staging" banner, decided from the hostname
+(`shared/src/staging.ts`). In the ERP it sits above an app frame that becomes the containing
+block for fixed elements, and Tailwind's `h-screen` reads `--app-height`, so use `h-screen`
+(not a raw `100vh`) for full-height screens or they run under the banner on staging.
+
 ## Quick start
 ```bash
 npm install                         # Install all workspaces

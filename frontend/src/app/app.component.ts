@@ -3,21 +3,47 @@ import { RouterOutlet } from '@angular/router';
 import { SwUpdate, VersionReadyEvent } from '@angular/service-worker';
 import { filter, interval } from 'rxjs';
 import { ToastComponent } from './shared/toast/toast.component';
+import { StagingBannerComponent, STAGING_BANNER_HEIGHT } from './shared/staging-banner/staging-banner.component';
+import { isStagingHost } from '@clothing-erp/shared';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, ToastComponent],
+  imports: [RouterOutlet, ToastComponent, StagingBannerComponent],
+  // On staging the banner takes the top strip and the app runs in the space
+  // below it. The frame's transform makes it the containing block for every
+  // fixed element inside (the sidebar, drawers, side panels), and the global
+  // --app-height (styles.scss) shrinks every "full screen height" to match, so
+  // no screen is pushed off the bottom or hidden under the banner. Production
+  // renders exactly as it always did.
   template: `
-    <router-outlet></router-outlet>
+    @if (staging) {
+      <div class="staging-shell flex flex-col">
+        <app-staging-banner class="shrink-0"></app-staging-banner>
+        <div class="app-frame relative min-h-0 flex-1 overflow-auto">
+          <router-outlet></router-outlet>
+        </div>
+      </div>
+    } @else {
+      <router-outlet></router-outlet>
+    }
     <app-toast></app-toast>
   `,
-  styles: [`:host { display: block; height: 100%; }`],
+  styles: [
+    `:host { display: block; height: 100%; }
+     .staging-shell { height: 100dvh; }
+     .app-frame { transform: translateZ(0); }`,
+  ],
 })
 export class AppComponent {
   private swUpdate = inject(SwUpdate);
+  readonly staging = isStagingHost(window.location.hostname);
 
   constructor() {
+    if (this.staging) {
+      document.documentElement.style.setProperty('--app-height', `calc(100dvh - ${STAGING_BANNER_HEIGHT}px)`);
+    }
+
     // Stop mouse-wheel / two-finger scroll from silently changing a focused
     // <input type="number"> value — a data-entry footgun across every form in
     // the app (POS discounts, prices, stock, report filters…). Registered once

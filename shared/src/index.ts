@@ -6,6 +6,7 @@ export * from './exchange-policy';
 export * from './offer-coverage';
 export * from './return-reasons';
 export * from './product-colors';
+export * from './staging';
 export * from './india-format';
 export * from './dashboard-access';
 export * from './dashboard-compare';

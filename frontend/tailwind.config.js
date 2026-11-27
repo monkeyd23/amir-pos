@@ -4,6 +4,12 @@ module.exports = {
   darkMode: 'class',
   theme: {
     extend: {
+      // "Full screen height" is the space the app has, which on staging is the
+      // screen less the staging banner (app.component.ts sets --app-height).
+      // Unset everywhere else, so it is exactly 100vh there.
+      height: { screen: 'var(--app-height, 100vh)' },
+      minHeight: { screen: 'var(--app-height, 100vh)' },
+      maxHeight: { screen: 'var(--app-height, 100vh)' },
       colors: {
         surface: {
           DEFAULT: '#0b1326',
