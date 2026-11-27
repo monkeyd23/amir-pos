@@ -1,7 +1,7 @@
 import { Component, OnInit, OnDestroy, ViewChild, ElementRef, AfterViewInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RETURN_REASONS, formatIstDate } from '@clothing-erp/shared';
+import { RETURN_REASONS, formatIstDate, returnWindowClosedMessage } from '@clothing-erp/shared';
 import { RouterModule, Router, ActivatedRoute } from '@angular/router';
 import { Subject, debounceTime, distinctUntilChanged, forkJoin, takeUntil, switchMap, of } from 'rxjs';
 import { ApiService } from '../../core/services/api.service';
@@ -2332,6 +2332,13 @@ export class PosTerminalComponent implements OnInit, OnDestroy, AfterViewInit {
         this.exchangeLoading = false;
         if (!sale) {
           this.notify.error('Bill not found');
+          return;
+        }
+
+        // Past the Settings return window the server refuses the exchange, so
+        // stop here rather than after the cashier has picked and scanned.
+        if (sale.returnWindow && !sale.returnWindow.open) {
+          this.notify.error(returnWindowClosedMessage('exchange', sale.saleNumber, sale.returnWindow));
           return;
         }
 

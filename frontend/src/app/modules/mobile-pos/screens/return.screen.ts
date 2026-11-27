@@ -5,6 +5,7 @@ import { ReasonPickerComponent } from '../components/reason-picker.component';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService } from '../../../core/services/api.service';
 import { NotificationService } from '../../../core/services/notification.service';
+import { ReturnWindow, returnWindowClosedMessage } from '@clothing-erp/shared';
 
 type Condition = 'resellable' | 'damaged';
 
@@ -40,6 +41,7 @@ interface Sale {
   status: string;
   customer?: SaleCustomer | null;
   items: SaleItem[];
+  returnWindow?: ReturnWindow | null;
 }
 
 interface Envelope<T> {
@@ -103,6 +105,20 @@ interface LineState {
           </div>
         } @else {
           <div class="return-body">
+            <!-- Past the Settings return window: the server would refuse, so
+                 say so before anything is picked. -->
+            @if (windowClosedMessage(); as closed) {
+              <section class="bill-section">
+                <div class="policy-block">
+                  <div class="policy-block__head">
+                    <span class="material-icons">event_busy</span>
+                    <span>Return window closed</span>
+                  </div>
+                  <p class="policy-block__body">{{ closed }}.</p>
+                </div>
+              </section>
+            }
+
             <!-- Customer -->
             <section class="bill-section">
               @if (sale()?.customer; as cust) {
@@ -298,6 +314,34 @@ interface LineState {
   styles: [
     `
       :host { display: block; }
+
+      .policy-block {
+        border-radius: 14px;
+        padding: 14px 16px;
+        background: var(--mp-error-soft);
+        border: 1px solid var(--mp-error);
+      }
+
+      .policy-block__head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--mp-on-bg);
+      }
+
+      .policy-block__head .material-icons {
+        font-size: 20px;
+        color: var(--mp-error);
+      }
+
+      .policy-block__body {
+        margin: 8px 0 0;
+        font-size: 13px;
+        line-height: 1.45;
+        color: var(--mp-on-bg-muted);
+      }
 
       .return-screen {
         padding-bottom: calc(120px + var(--mp-safe-bottom));
@@ -735,7 +779,16 @@ export class MobileReturnScreen implements OnInit {
     return s.items.some((i) => i.isClearance && (map[i.id]?.quantity ?? 0) > 0);
   });
 
+  /** Set once the bill is past the Settings return window. */
+  readonly windowClosedMessage = computed(() => {
+    const s = this.sale();
+    return s?.returnWindow && !s.returnWindow.open
+      ? returnWindowClosedMessage('refund', s.saleNumber, s.returnWindow)
+      : null;
+  });
+
   readonly canSubmit = computed(() => {
+    if (this.windowClosedMessage()) return false;
     if (this.selectedLines().length === 0) return false;
     if (this.reason().trim().length === 0) return false;
     // Checked here as well as on the server so the cashier learns the refund

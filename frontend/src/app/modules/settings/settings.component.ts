@@ -106,7 +106,7 @@ export class SettingsComponent implements OnInit {
   billNumbering = { walkin: 'W', online: 'O', pad: 4 };
   savingBillNumbering = false;
 
-  // Bug#2 — refund/return window in days (default 15).
+  // Return window in days (default 15), for refunds and exchanges alike.
   returnWindowDays = 15;
   savingReturnWindow = false;
 

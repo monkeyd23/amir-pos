@@ -1,7 +1,7 @@
 import prisma from '../../config/database';
 import { AppError } from '../../middleware/errorHandler';
-import { generateNumber, isWithinPolicyWindow } from '../../utils/helpers';
-import { EXCHANGE_WINDOW_DAYS } from '../sales/service';
+import { generateNumber } from '../../utils/helpers';
+import { returnWindowClosedMessage, returnWindowDays, returnWindowFor } from './return-window';
 import { MovementType, PaymentMethod, Prisma, SaleChannel } from '@prisma/client';
 import { getPaymentGateway } from '../../services/payment-gateway';
 import { evaluateCart as evaluateCartEngine, CartLine } from '../offers/engine';
@@ -1032,12 +1032,10 @@ export class PosService {
         });
         if (!orig) throw new AppError('Original sale for the exchange was not found', 404);
         if (orig.status === 'void') throw new AppError('Cannot exchange against a voided sale', 400);
-        // §1.5 — exchanges must fall inside the exchange policy window.
-        if (!isWithinPolicyWindow(orig.createdAt, EXCHANGE_WINDOW_DAYS)) {
-          throw new AppError(
-            `Exchange window of ${EXCHANGE_WINDOW_DAYS} days has passed for ${orig.saleNumber}`,
-            400
-          );
+        // The Settings return window covers exchanges as well as refunds.
+        const window = returnWindowFor(orig.createdAt, await returnWindowDays());
+        if (!window.open) {
+          throw new AppError(returnWindowClosedMessage('exchange', orig.saleNumber, window), 400);
         }
         exchangeOriginalNumber = orig.saleNumber;
 

@@ -237,6 +237,14 @@ dashboard agree. A refund without a code is refused
 `businessDate` (the shift's trading day) and reduce THAT day, not the original
 sale's day, in the P&L and the dashboard.
 
+### 7a-1. One return window, for refunds AND exchanges
+Settings → Returns Policy (`returnWindowDays`, default 15) is the only window.
+`pos/return-window.ts` computes it in IST calendar days from the date on the
+bill (bill dated 01-11, 7 days: open through 08-11 at any hour), and both
+refund and exchange paths enforce it. Exchanges used to run on a hard-coded 15
+days, so the setting did nothing at the till (KAN-5). `GET /sales/:id` carries
+`returnWindow` so the screens say it has closed before anything is picked.
+
 ### 7b. Cost is snapshotted per line at checkout
 `SaleItem.unitCost` is the landed cost when the piece was sold
 (`pos/pricing.ts` → `landedUnitCost`: variant landing → product landing →

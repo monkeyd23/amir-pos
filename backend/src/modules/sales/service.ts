@@ -2,7 +2,7 @@ import prisma from '../../config/database';
 import { resolveReturnReason } from '../pos/return-reason';
 import { businessDateForUser } from '../../utils/business-date';
 import { AppError } from '../../middleware/errorHandler';
-import { generateNumber, getPagination, buildPaginationMeta, fullName, isWithinPolicyWindow } from '../../utils/helpers';
+import { generateNumber, getPagination, buildPaginationMeta, fullName } from '../../utils/helpers';
 import { recordAudit } from '../../services/audit';
 import {
   isValidPhone,
@@ -20,15 +20,12 @@ import {
 } from '../../utils/upi';
 import { receiptLoyaltyBalance } from './receipt-loyalty';
 
-// §1.5 / Bug#2 — return/exchange policy windows. The refund/return window is
-// Settings-configurable (`returnWindowDays`, default 15); exchanges stay at 15.
-const DEFAULT_REFUND_WINDOW_DAYS = 15;
-export const EXCHANGE_WINDOW_DAYS = 15;
 import { reconcileCommissionsForSale } from '../../services/commission-reconcile';
 import { creditBackVouchers } from '../vouchers/service';
 import { MovementType, PaymentMethod, Prisma, SaleStatus } from '@prisma/client';
 import { findPriorExchange, oneExchangePerBillMessage } from '../pos/exchange-limit';
 import { refundRule } from '../pos/exchange-policy';
+import { returnWindowClosedMessage, returnWindowDays, returnWindowFor } from '../pos/return-window';
 import { verifyOwnerPin } from '../../services/owner-pin';
 import {
   approveExchangeOverride,
@@ -231,7 +228,13 @@ export class SalesService {
     // `returns` so the exchange screen can warn the cashier BEFORE they pick
     // anything, rather than at submit. Null on a bill that has only been
     // refunded against; only `Return.type === 'exchange'` counts.
-    const withPrior = { ...sale, priorExchange: findPriorExchange(sale?.returns) };
+    // The return window this bill sits in, so the refund and exchange screens
+    // can say it has closed before the cashier picks anything.
+    const withPrior = {
+      ...sale,
+      priorExchange: findPriorExchange(sale?.returns),
+      returnWindow: sale?.createdAt ? returnWindowFor(sale.createdAt, await returnWindowDays()) : null,
+    };
     if (!sale?.exchangeReturnId) return withPrior;
     const exchangeReturn = await prisma.return.findUnique({
       where: { id: sale.exchangeReturnId },
@@ -706,14 +709,10 @@ export class SalesService {
         throw new AppError('Cannot return a voided sale', 400);
       }
 
-      // §1.5 / Bug#2 — refund-returns must fall inside the refund policy window,
-      // now Settings-configurable (default 15 days).
-      const refundWindowDays = await getSetting<number>('returnWindowDays', DEFAULT_REFUND_WINDOW_DAYS);
-      if (!isWithinPolicyWindow(sale.createdAt, refundWindowDays)) {
-        throw new AppError(
-          `Refund window of ${refundWindowDays} day(s) has passed — this sale can no longer be refunded`,
-          400
-        );
+      // The Settings return window covers refunds and exchanges alike.
+      const window = returnWindowFor(sale.createdAt, await returnWindowDays());
+      if (!window.open) {
+        throw new AppError(returnWindowClosedMessage('refund', sale.saleNumber, window), 400);
       }
 
       // Bug#1 / §2.2b — refund method is freely chosen (no role gate). An
