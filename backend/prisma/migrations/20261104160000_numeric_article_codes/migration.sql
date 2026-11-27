@@ -20,6 +20,5 @@ UPDATE "products" p SET "articleCode" = lpad(n.rn::text, greatest(3, length(n.rn
 FROM (SELECT "id", row_number() OVER (ORDER BY "id") AS rn FROM "products") n
 WHERE p."id" = n."id";
 
--- The next product continues from the last number handed out. On an empty
--- table the sequence starts at 1 (setval refuses 0, below MINVALUE).
-SELECT setval('article_code_seq', greatest(1, (SELECT count(*) FROM "products")), (SELECT count(*) FROM "products") > 0);
+-- The next product continues from the last number handed out.
+SELECT setval('article_code_seq', (SELECT count(*) FROM "products"), (SELECT count(*) FROM "products") > 0);
