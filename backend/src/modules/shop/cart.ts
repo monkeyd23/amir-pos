@@ -12,6 +12,7 @@ import { AppError } from '../../middleware/errorHandler';
 import { shopConfig } from '../../config/shop';
 import { chargePrice, mrpFor, isClearanceLine } from '../pos/pricing';
 import { reserve, release, releaseCart, extendCartHolds, availabilityFor } from './availability';
+import { galleryFor, isNamedColor } from './colors';
 
 const HOLD = shopConfig.reservation.cartHoldMinutes;
 
@@ -63,7 +64,7 @@ export async function getCartView(cartId: number) {
           variant: {
             include: {
               product: {
-                include: { images: { orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }], take: 1 } },
+                include: { images: { orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }] } },
               },
             },
           },
@@ -104,10 +105,11 @@ export async function getCartView(cartId: number) {
       productId: item.variant.productId,
       productName: item.variant.product.name,
       productSlug: item.variant.product.slug,
-      image: item.variant.product.images[0]?.url ?? null,
+      // The photo of the colour in the bag, not just the article's main one.
+      image: galleryFor(item.variant.product.images, item.variant.color)[0]?.url ?? null,
       size: item.variant.size,
       ageLabel: ages.get(item.variant.size.toLowerCase().replace(/\s+/g, '')) ?? null,
-      color: item.variant.color,
+      color: isNamedColor(item.variant.color) ? item.variant.color.trim() : null,
       quantity: item.quantity,
       unitPrice: price,
       mrp: mrpFor(item.variant),

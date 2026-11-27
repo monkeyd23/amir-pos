@@ -1,21 +1,28 @@
 'use client';
 
 /**
- * Size selection, stock, hold countdown and add-to-bag.
+ * Colour and size selection, stock, hold countdown and add-to-bag.
  *
  * The interactive half of the product page. Everything above it is server
  * rendered so Google sees the product; this part needs state.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import SizePicker, { SizeOption } from './SizePicker';
+import ColorPicker, { ColorOption } from './ColorPicker';
 import { rupees, percentOff, sizeWithAge } from '@/lib/format';
 import { SHOP_IDENTITY, DELIVERY, COMMERCE } from '@clothing-erp/shared';
 
-interface Props {
+export interface BuyPanelProps {
   productName: string;
   articleCode: string;
+  /** One per size and colour. */
   variants: SizeOption[];
+  /** The colours it comes in; empty when its variants carry none. */
+  colors: ColorOption[];
+  /** The chosen colour, shared with the gallery. */
+  color: string | null;
+  onColorChange: (color: string) => void;
   codBlocked: boolean;
   /** False while the shop is browse-only — see shop-config `checkoutEnabled`. */
   checkoutEnabled: boolean;
@@ -34,16 +41,39 @@ export default function BuyPanel({
   priceFrom,
   priceTo,
   mrpFrom,
-}: Props) {
+  colors,
+  color,
+  onColorChange,
+}: BuyPanelProps) {
   const router = useRouter();
-  const firstInStock = useMemo(() => variants.find((v) => v.inStock) ?? null, [variants]);
+  // The sizes on offer are the chosen colour's.
+  const sizes = useMemo(
+    () => (colors.length && color ? variants.filter((v) => v.color === color) : variants),
+    [variants, colors.length, color]
+  );
+  const firstInStock = useMemo(() => sizes.find((v) => v.inStock) ?? null, [sizes]);
   const [selectedId, setSelectedId] = useState<number | null>(firstInStock?.id ?? null);
+
+  // A new colour keeps the size the shopper had picked when that colour has it
+  // in stock, and otherwise moves to its first size that can be bought.
+  const lastColor = useRef(color);
+  useEffect(() => {
+    if (lastColor.current === color) return;
+    lastColor.current = color;
+    setSelectedId((prevId) => {
+      const prevSize = variants.find((v) => v.id === prevId)?.size;
+      const same = sizes.find((v) => v.size === prevSize && v.inStock);
+      return (same ?? firstInStock)?.id ?? null;
+    });
+    setAdded(false);
+    setError(null);
+  }, [color, sizes, firstInStock, variants]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState(false);
 
-  const selected = variants.find((v) => v.id === selectedId) ?? null;
-  const anyInStock = variants.some((v) => v.inStock);
+  const selected = sizes.find((v) => v.id === selectedId) ?? null;
+  const anyInStock = sizes.some((v) => v.inStock);
 
   // The price follows the chosen size, because sizes of one article are often
   // priced differently (the ERP prices every size on its own). Before a size
@@ -57,11 +87,12 @@ export default function BuyPanel({
   // reply instead of asking which one. The article code finds the piece in the
   // ERP's product search, which a display name may not.
   const article = `"${productName}" (article ${articleCode})`;
+  const inColor = colors.length && color ? ` in ${color}` : '';
   const enquiry = selected
-    ? `Hello! I'd like the ${article} in size ${selected.size}${
+    ? `Hello! I'd like the ${article}${inColor}, size ${selected.size}${
         selected.ageLabel ? ` (${selected.ageLabel})` : ''
-      } at ${rupees(selected.price)}. Is it available?`
-    : `Hello! I'm looking at the ${article} on your website. Could you help me pick the right size?`;
+      }, at ${rupees(selected.price)}. Is it available?`
+    : `Hello! I'm looking at the ${article}${inColor} on your website. Could you help me pick the right size?`;
   const whatsappHref = `https://wa.me/${SHOP_IDENTITY.whatsappNumber}?text=${encodeURIComponent(enquiry)}`;
 
   async function addToBag(goToCheckout = false) {
@@ -134,7 +165,9 @@ export default function BuyPanel({
         </div>
       )}
 
-      <SizePicker variants={variants} selectedId={selectedId} onSelect={setSelectedId} />
+      <ColorPicker colors={colors} selected={color} onSelect={onColorChange} />
+
+      <SizePicker variants={sizes} selectedId={selectedId} onSelect={setSelectedId} />
 
       {/* Measurements for the chosen size — the second half of the size answer */}
       {selected && (selected.chestInches || selected.lengthInches) && (

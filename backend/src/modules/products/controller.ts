@@ -138,7 +138,7 @@ export const listImages = async (req: AuthRequest, res: Response, next: NextFunc
 
 export const addImage = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const image = await images.addImage(productId(req), req.file!.buffer, req.body.alt);
+    const image = await images.addImage(productId(req), req.file!.buffer, req.body.alt, undefined, req.body.color);
     res.status(201).json({ success: true, data: image });
   } catch (error) {
     next(error);

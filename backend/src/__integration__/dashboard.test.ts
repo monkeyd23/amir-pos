@@ -7,9 +7,13 @@ import { describeDb, makeFixture, prisma } from './helpers';
 import { posService } from '../modules/pos/service';
 import { salesService } from '../modules/sales/service';
 import { getDashboard } from '../modules/dashboard/service';
-import { dateOnly, istToday } from '../utils/ist';
+import { dateOnly, ymdOf } from '../utils/ist';
+import { tradingDayAt } from '../utils/business-date';
 
-const TODAY = istToday();
+// The day the dashboard calls "Today" once the shift closes. Not the calendar
+// date: in the small hours before the cutoff that is still yesterday, and a
+// shift dated by the calendar would vanish from "Today" when run then.
+const TODAY = ymdOf(tradingDayAt());
 
 async function setup() {
   const f = await makeFixture(20);

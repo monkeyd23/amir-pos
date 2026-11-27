@@ -1591,6 +1591,11 @@ model ProductImage {
   productId Int
   // Optional narrowing: an image that shows one specific colour/size variant.
   variantId Int?
+  // The colour this photo shows, matching `ProductVariant.color`. A colour is
+  // shared by every size, so photos are tagged by colour rather than by
+  // variant. NULL means the photo suits every colour (a size chart, a detail).
+  // The website shows the chosen colour's photos.
+  color     String?
   url       String   @db.Text
   // Where the file lives in our own media store (products/<id>/<uuid>.webp).
   // NULL for an image that points at someone else's URL. Kept separately from

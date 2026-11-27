@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import HoldTimer from './HoldTimer';
-import { rupees, sizeWithAge } from '@/lib/format';
+import { rupees, lineLabel } from '@/lib/format';
 
 interface Line {
   id: number;
@@ -14,6 +14,7 @@ interface Line {
   image: string | null;
   size: string;
   ageLabel: string | null;
+  color: string | null;
   quantity: number;
   unitPrice: number;
   mrp: number;
@@ -150,7 +151,7 @@ export default function CartView({ initial }: { initial: Cart }) {
                   {line.productName}
                 </Link>
                 <span className="text-[13px] text-muted">
-                  Size {sizeWithAge(line.size, line.ageLabel)}
+                  {lineLabel(line.size, line.ageLabel, line.color)}
                 </span>
 
                 <div className="mt-1.5 flex items-center gap-3">

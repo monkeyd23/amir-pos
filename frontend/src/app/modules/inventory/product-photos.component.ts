@@ -5,6 +5,7 @@ import { ApiService } from '../../core/services/api.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { environment } from '../../../environments/environment';
 import { preparePhoto } from './photo-prepare';
+import { colorKey } from '@clothing-erp/shared';
 
 export interface ProductPhoto {
   id: number;
@@ -14,6 +15,8 @@ export interface ProductPhoto {
   height: number | null;
   sortOrder: number;
   isPrimary: boolean;
+  /** The colour it shows; null suits every colour. */
+  color: string | null;
 }
 
 interface PendingUpload {
@@ -30,12 +33,14 @@ interface ApiResponse<T> {
   meta?: { shopUrl?: string };
 }
 
-const MAX_PHOTOS = 12;
+/** Room for a few photos of each colour; the server holds the same limit. */
+const MAX_PHOTOS = 30;
 
 /**
  * Everything about how a product appears on the website: whether it is listed
  * at all ("Show on website"), and its photos (upload, choose the main photo,
- * put them in order, describe them, delete). Changes save as they are made.
+ * put them in order, describe them, tag the colour each shows, delete).
+ * Changes save as they are made.
  */
 @Component({
   selector: 'app-product-photos',
@@ -117,9 +122,44 @@ const MAX_PHOTOS = 12;
         <h3 class="text-base font-headline font-bold text-on-surface">Photos</h3>
         <span class="text-xs text-on-surface-variant tabular-nums">{{ photos.length }} of {{ maxPhotos }}</span>
       </div>
-      <p class="text-sm text-on-surface-variant mb-5">
+      <p class="text-sm text-on-surface-variant" [class.mb-5]="!colors.length">
         Shown on the website in this order. The first photo is the main one, on the product card.
       </p>
+      @if (colors.length) {
+        <p class="mt-1 text-sm text-on-surface-variant">
+          Set the colour each photo shows: when a shopper picks a colour, the website shows its photos.
+          Photos left on <span class="font-semibold text-on-surface">All colours</span> show with every colour.
+        </p>
+        <div class="mt-3 mb-5 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <ul class="flex flex-wrap gap-1.5" data-testid="colour-counts" aria-label="Photos per colour">
+            @for (c of colors; track c) {
+              <li
+                class="rounded-full px-2.5 py-1 text-xs font-medium"
+                [class]="countFor(c) ? 'bg-surface-container-high text-on-surface' : 'bg-amber-500/10 text-amber-200'"
+                [attr.title]="countFor(c) ? null : 'No photos of this colour yet, so the website shows the All colours photos'"
+              >
+                {{ c }} · {{ countFor(c) }}
+              </li>
+            }
+            <li class="rounded-full bg-surface-container-high px-2.5 py-1 text-xs font-medium text-on-surface-variant">All colours · {{ countFor(null) }}</li>
+          </ul>
+          @if (canEdit) {
+            <label class="ml-auto flex items-center gap-2 text-sm text-on-surface-variant">
+              New photos show
+              <select
+                class="rounded-md border border-outline-variant/20 bg-surface-container-high px-2 py-1.5 text-sm text-on-surface focus:border-primary focus:outline-none cursor-pointer"
+                [(ngModel)]="uploadColor"
+                data-testid="upload-colour"
+              >
+                <option [ngValue]="null">All colours</option>
+                @for (c of colors; track c) {
+                  <option [ngValue]="c">{{ c }}</option>
+                }
+              </select>
+            </label>
+          }
+        </div>
+      }
 
       @if (loading) {
         <p class="text-sm text-on-surface-variant py-6">Loading photos…</p>
@@ -139,6 +179,11 @@ const MAX_PHOTOS = 12;
                     Main photo
                   </span>
                 }
+                @if (photo.color) {
+                  <span class="absolute bottom-2 left-2 max-w-[calc(100%-1rem)] truncate rounded-full bg-black/65 px-2 py-0.5 text-[11px] font-semibold text-white shadow" data-testid="photo-colour">
+                    {{ photo.color }}
+                  </span>
+                }
               </div>
 
               @if (canEdit) {
@@ -154,6 +199,22 @@ const MAX_PHOTOS = 12;
                     (blur)="saveAlt(photo)"
                     (keydown.enter)="saveAlt(photo)"
                   />
+
+                  @if (colors.length || photo.color) {
+                    <select
+                      class="w-full rounded-md border border-outline-variant/20 bg-surface-container px-2 py-1.5 text-xs text-on-surface focus:border-primary focus:outline-none cursor-pointer"
+                      [attr.aria-label]="'Colour shown in photo ' + (i + 1)"
+                      [ngModel]="photo.color"
+                      (ngModelChange)="saveColor(photo, $event)"
+                      [disabled]="busy"
+                      data-testid="photo-colour-select"
+                    >
+                      <option [ngValue]="null">All colours</option>
+                      @for (c of colorOptions(photo); track c) {
+                        <option [ngValue]="c">{{ c }}</option>
+                      }
+                    </select>
+                  }
 
                   @if (confirmingDelete === photo.id) {
                     <div class="flex items-center justify-between gap-2 rounded-md bg-error/10 px-2 py-1.5">
@@ -246,6 +307,8 @@ export class ProductPhotosComponent implements OnChanges {
   @Input() slug: string | null | undefined = null;
   /** Permanent: <shop>/a/<code> lands on the product page even after a rename. */
   @Input() articleCode: string | null | undefined = null;
+  /** The colours the product comes in, which its photos can be tagged with. */
+  @Input() colors: string[] = [];
   @Output() listedChange = new EventEmitter<boolean>();
 
   /**
@@ -265,6 +328,8 @@ export class ProductPhotosComponent implements OnChanges {
   photos: ProductPhoto[] = [];
   uploads: PendingUpload[] = [];
   draftAlt: Record<number, string> = {};
+  /** The colour new uploads are tagged with; null is All colours. */
+  uploadColor: string | null = null;
   confirmingDelete: number | null = null;
   loading = true;
   busy = false;
@@ -281,6 +346,24 @@ export class ProductPhotosComponent implements OnChanges {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['productId'] && this.productId) this.load();
+    if (changes['colors'] && this.uploadColor && !this.colors.includes(this.uploadColor)) this.uploadColor = null;
+  }
+
+  /** Photos of one colour, or (null) the ones shown with every colour. */
+  countFor(color: string | null): number {
+    if (color === null) return this.photos.filter((p) => !p.color).length;
+    const key = colorKey(color);
+    return this.photos.filter((p) => p.color && colorKey(p.color) === key).length;
+  }
+
+  /**
+   * The product's colours, plus the photo's own tag if the variants no longer
+   * carry it (renamed or deactivated), so the picker never silently shows the
+   * wrong value.
+   */
+  colorOptions(photo: ProductPhoto): string[] {
+    if (!photo.color || this.colors.some((c) => colorKey(c) === colorKey(photo.color!))) return this.colors;
+    return [...this.colors, photo.color];
   }
 
   private get base(): string {
@@ -398,6 +481,7 @@ export class ProductPhotosComponent implements OnChanges {
     const form = new FormData();
     const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
     form.append('file', blob, `${name.replace(/\.[^.]+$/, '') || 'photo'}.${ext}`);
+    if (this.uploadColor) form.append('color', this.uploadColor);
     return new Promise((resolve, reject) => {
       this.http
         .post<ApiResponse<ProductPhoto>>(`${environment.apiUrl}${this.base}`, form, { reportProgress: true, observe: 'events' })
@@ -422,6 +506,19 @@ export class ProductPhotosComponent implements OnChanges {
     this.api.patch<ApiResponse<ProductPhoto>>(`${this.base}/${photo.id}`, { alt: draft.trim() || null }).subscribe({
       next: (res) => this.replace(res.data),
       error: () => this.notify.error('Could not save the description'),
+    });
+  }
+
+  saveColor(photo: ProductPhoto, color: string | null): void {
+    if ((color ?? null) === (photo.color ?? null)) return;
+    const before = photo.color;
+    this.replace({ ...photo, color });
+    this.api.patch<ApiResponse<ProductPhoto>>(`${this.base}/${photo.id}`, { color }).subscribe({
+      next: (res) => this.replace(res.data),
+      error: (err) => {
+        this.replace({ ...photo, color: before });
+        this.notify.error(err?.error?.error || 'Could not save the colour');
+      },
     });
   }
 

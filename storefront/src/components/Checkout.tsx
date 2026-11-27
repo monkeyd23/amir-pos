@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import HoldTimer from './HoldTimer';
-import { rupees, sizeWithAge } from '@/lib/format';
+import { rupees, lineLabel } from '@/lib/format';
 import { CUSTOMER_AUTH } from '@clothing-erp/shared';
 
 type Step = 'identify' | 'address' | 'review';
@@ -322,7 +322,7 @@ export default function Checkout({ signedIn }: { signedIn: boolean }) {
                         <span>
                           {l.productName}
                           <span className="ml-2 text-muted">
-                            Size {sizeWithAge(l.size, l.ageLabel)} × {l.quantity}
+                            {lineLabel(l.size, l.ageLabel, l.color)} × {l.quantity}
                           </span>
                         </span>
                         <span className="tnum shrink-0">{rupees(l.lineTotal)}</span>
