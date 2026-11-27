@@ -67,6 +67,11 @@ export async function currentBusinessDateForBranch(db: Db, branchId: number, now
     orderBy: { openedAt: 'asc' },
   });
   if (open) return businessDateOf(open);
+  return tradingDayAt(now);
+}
+
+/** The trading day with no shift open: today in India, or yesterday before the cutoff. */
+export function tradingDayAt(now = new Date()): Date {
   const today = istBusinessDate(now);
   if (istHour(now) < SHIFT_CUTOFF_HOUR) {
     return new Date(today.getTime() - 24 * 60 * 60 * 1000);

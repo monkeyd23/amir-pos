@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getOrder } from '@/lib/api';
-import { rupees, sizeWithAge } from '@/lib/format';
+import { rupees, lineLabel } from '@/lib/format';
 import { SHOP_IDENTITY, DELIVERY, COMMERCE } from '@clothing-erp/shared';
 
 export const dynamic = 'force-dynamic';
@@ -98,7 +98,7 @@ export default async function OrderPage({ params }: { params: { orderNumber: str
               <span>
                 {i.productName}
                 <span className="ml-2 text-muted">
-                  Size {sizeWithAge(i.sizeName, null)} × {i.quantity}
+                  {lineLabel(i.sizeName, null, i.colorName)} × {i.quantity}
                 </span>
               </span>
               <span className="tnum shrink-0">{rupees(i.total)}</span>

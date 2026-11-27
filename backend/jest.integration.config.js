@@ -20,6 +20,9 @@ module.exports = {
   testMatch: ['**/__integration__/**/*.test.ts'],
   clearMocks: true,
   testTimeout: 30000,
+  // Every suite shares one database and the article-code sequence, which one
+  // suite moves on purpose; run in parallel they trip over each other.
+  maxWorkers: 1,
   // Deliberately NO setupFiles — the point is a real Prisma client.
   moduleNameMapper: {
     '^@shared/(.*)$': '<rootDir>/../shared/src/$1',

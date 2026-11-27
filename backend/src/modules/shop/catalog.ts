@@ -20,6 +20,7 @@ import { availabilityFor } from './availability';
 import { AGE_BANDS } from '@clothing-erp/shared';
 import { normaliseArticleCode } from '../products/article-code';
 import { priceRange } from './price-range';
+import { colorKey, isNamedColor, shopColors } from './colors';
 
 // `Prisma.validator` keeps full result-type inference while allowing the
 // mutable arrays Prisma's orderBy expects (a plain `as const` makes them
@@ -338,7 +339,8 @@ export async function getProductBySlug(slug: string, branchId = shopConfig.branc
         id: v.id,
         sku: v.sku,
         size: v.size,
-        color: v.color,
+        // A placeholder like "-" is not a colour a shopper can choose.
+        color: isNamedColor(v.color) ? v.color.trim() : null,
         // The age is the point. A parent reads "5 years", not "24".
         ageLabel: meta?.ageLabel ?? null,
         sortOrder: meta?.sortOrder ?? 9999,
@@ -353,18 +355,43 @@ export async function getProductBySlug(slug: string, branchId = shopConfig.branc
     })
     .sort((a, b) => a.sortOrder - b.sortOrder);
 
-  // Dedupe by size for the same reason as the listing: one chip per size.
-  // Colour selection within a size is a follow-up; today the in-stock variant
-  // wins so the chip is never falsely shown as sold out.
-  const bySize = new Map<string, (typeof variants)[number]>();
+  // One option per size AND colour. The same size can come in several colours,
+  // and the shopper picks the colour first; two variants that agree on both
+  // (a re-entered lot) collapse into one, preferring the one in stock.
+  const bySizeColor = new Map<string, (typeof variants)[number]>();
   for (const v of variants) {
-    const seen = bySize.get(v.size);
-    if (!seen || (!seen.inStock && v.inStock)) bySize.set(v.size, v);
+    const key = `${sizeKey(v.size)}|${v.color ? colorKey(v.color) : ''}`;
+    const seen = bySizeColor.get(key);
+    if (!seen || (!seen.inStock && v.inStock)) bySizeColor.set(key, v);
   }
-  const uniqueVariants = [...bySize.values()].sort((a, b) => a.sortOrder - b.sortOrder);
+  const options = [...bySizeColor.values()].sort((a, b) => a.sortOrder - b.sortOrder);
 
-  const inStock = uniqueVariants.filter((v) => v.inStock);
-  const pricePool = inStock.length > 0 ? inStock : uniqueVariants;
+  // "Made in sizes 16 to 30" lists each size once, whatever its colours.
+  const madeInSizes = [...new Map(options.map((v) => [sizeKey(v.size), v])).values()].map((v) => ({
+    size: v.size,
+    ageLabel: v.ageLabel,
+  }));
+
+  const inStock = options.filter((v) => v.inStock);
+  const pricePool = inStock.length > 0 ? inStock : options;
+
+  const images = product.images.map((i) => ({
+    url: i.url,
+    alt: i.alt,
+    width: i.width,
+    height: i.height,
+    color: isNamedColor(i.color) ? i.color : null,
+  }));
+
+  const colorNames = options.map((v) => v.color).filter(isNamedColor);
+  const masterColors = colorNames.length
+    ? await prisma.color.findMany({ where: { hex: { not: null } }, select: { name: true, hex: true } })
+    : [];
+  const colors = shopColors(
+    options.map((v) => ({ color: v.color ?? '', inStock: v.inStock })),
+    images,
+    new Map(masterColors.map((c) => [colorKey(c.name), c.hex as string]))
+  );
 
   return {
     id: product.id,
@@ -378,18 +405,20 @@ export async function getProductBySlug(slug: string, branchId = shopConfig.branc
     brand: product.brand,
     category: product.category,
     codBlocked: product.codBlocked,
-    images: product.images.map((i) => ({
-      url: i.url,
-      alt: i.alt,
-      width: i.width,
-      height: i.height,
-    })),
-    variants: uniqueVariants,
+    /** Every photo, for search engines and link previews. */
+    images,
+    /**
+     * The colours it comes in, each with its own gallery. Empty when the
+     * variants carry no real colour, and the page then shows no colour choice.
+     */
+    colors,
+    /** One per size and colour; the page narrows them to the chosen colour. */
+    variants: options,
     // The page shows the SELECTED size's price; these lead before one is picked.
     ...priceRange(pricePool),
     inStock: inStock.length > 0,
     /** "Made in sizes 16 to 30" — the honest range, stock aside. */
-    madeInSizes: uniqueVariants.map((v) => ({ size: v.size, ageLabel: v.ageLabel })),
+    madeInSizes,
   };
 }
 

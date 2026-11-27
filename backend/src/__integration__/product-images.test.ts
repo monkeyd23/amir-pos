@@ -8,6 +8,7 @@ import { describeDb, makeFixture, prisma } from './helpers';
 import { LocalDiskStorage } from '../services/media-storage';
 import { addImage, deleteImage, listImages, reorderImages, updateImage, MAX_IMAGES_PER_PRODUCT } from '../modules/products/images';
 import { jpeg, png, webpLossy } from '../modules/products/__tests__/image-bytes';
+import { getProductBySlug } from '../modules/shop/catalog';
 
 let dir: string;
 let storage: LocalDiskStorage;
@@ -104,5 +105,49 @@ describeDb('product photos', () => {
     expect(left).toHaveLength(1);
     expect(left[0]).toMatchObject({ id: b.id, isPrimary: true });
     expect(await exists(keyA)).toBe(false);
+  });
+  it('tags a photo with a colour the product comes in, spelt as the variants spell it', async () => {
+    const { productId } = await makeFixture(1);
+    const tagged = await addImage(productId, png(400, 400), null, storage, ' peach ');
+    expect(tagged.color).toBe('Peach');
+
+    const plain = await addImage(productId, png(400, 400), null, storage);
+    expect(plain.color).toBeNull();
+    expect((await updateImage(productId, plain.id, { color: 'PEACH' })).color).toBe('Peach');
+    expect((await updateImage(productId, plain.id, { color: null })).color).toBeNull();
+  });
+
+  it('refuses a colour the product does not come in, and stores nothing', async () => {
+    const { productId } = await makeFixture(1);
+    await expect(addImage(productId, png(400, 400), null, storage, 'Green')).rejects.toThrow(/does not come in "Green"/);
+    expect(await prisma.productImage.count({ where: { productId } })).toBe(0);
+    const img = await addImage(productId, png(400, 400), null, storage);
+    await expect(updateImage(productId, img.id, { color: 'Green' })).rejects.toThrow(/does not come in/);
+  });
+
+  it("gives each colour on the website its own photos, plus the untagged ones", async () => {
+    const { productId, branchId } = await makeFixture(1);
+    const product = await prisma.product.findUniqueOrThrow({ where: { id: productId } });
+    await prisma.productVariant.create({
+      data: { productId, sku: `G-${productId}`, size: '24', color: 'Green', barcode: `G-${productId}`, priceOverride: 1450, mrpOverride: 1650 },
+    });
+    const peach = await addImage(productId, png(400, 400), null, storage, 'Peach');
+    const chart = await addImage(productId, png(400, 400), null, storage);
+    const green = await addImage(productId, png(400, 400), null, storage, 'Green');
+
+    const page = await getProductBySlug(product.slug, branchId);
+    expect(page.images.map((i) => i.url)).toEqual([peach.url, chart.url, green.url]);
+    expect(page.colors.map((c) => [c.name, c.inStock])).toEqual([
+      ['Peach', true],
+      ['Green', false],
+    ]);
+    expect(page.colors[0].images.map((i) => i.url)).toEqual([peach.url, chart.url]);
+    expect(page.colors[1].images.map((i) => i.url)).toEqual([green.url, chart.url]);
+    // One option per size AND colour, so size 24 is offered in both.
+    expect(page.variants.map((v) => [v.size, v.color])).toEqual([
+      ['24', 'Peach'],
+      ['24', 'Green'],
+    ]);
+    expect(page.madeInSizes.map((s) => s.size)).toEqual(['24']);
   });
 });

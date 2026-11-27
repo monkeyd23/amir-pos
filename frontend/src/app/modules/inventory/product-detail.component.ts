@@ -12,6 +12,7 @@ import { BranchService } from '../../core/services/branch.service';
 import { AuthService } from '../../core/services/auth.service';
 import { BulkVariantGeneratorComponent } from './bulk-variant-generator.component';
 import { ProductPhotosComponent } from './product-photos.component';
+import { distinctColors } from '@clothing-erp/shared';
 
 interface Variant {
   id: number;
@@ -71,6 +72,7 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
   private destroy$ = new Subject<void>();
 
   product: Product | null = null;
+  productColors: string[] = [];
   loading = true;
 
   // View filter — show only variants with on-hand stock > 0. Defaults ON so the
@@ -144,6 +146,8 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (res) => {
           this.product = res.data;
+          // The colours its photos can be tagged with.
+          this.productColors = distinctColors(res.data.variants.filter((v) => v.isActive).map((v) => v.color));
           this.loading = false;
         },
         error: () => {
@@ -154,14 +158,14 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
       });
   }
 
-  /** Variants reflected in the view — optionally filtered to in-stock only.
-   *  Drives the header count, the totals cards, and the variants table so they
-   *  all stay consistent with the in-stock-only toggle. */
   /** A colour name as CSS knows it: "Dark Blue" is `darkblue`. Unknown names paint nothing. */
   swatch(color: string): string {
     return color.toLowerCase().replace(/\s+/g, '');
   }
 
+  /** Variants reflected in the view — optionally filtered to in-stock only.
+   *  Drives the header count, the totals cards, and the variants table so they
+   *  all stay consistent with the in-stock-only toggle. */
   get displayedVariants(): Variant[] {
     const variants = this.product?.variants ?? [];
     return this.showInStockOnly ? variants.filter((v) => this.getStock(v) > 0) : variants;

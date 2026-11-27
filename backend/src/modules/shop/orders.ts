@@ -27,6 +27,7 @@ import { posService } from '../pos/service';
 import { getShopSystemUserId } from './system-user';
 import { buildQuote } from './quote';
 import { getCartView, clearCart } from './cart';
+import { isNamedColor } from './colors';
 import {
   attachHoldsToOrder,
   consumeOrderHolds,
@@ -152,7 +153,7 @@ export async function placeOrder(input: PlaceOrderInput) {
               offerId: l.offerId,
               productName: v?.product.name ?? 'Item',
               sizeName: v?.size ?? '',
-              colorName: v?.color ?? null,
+              colorName: isNamedColor(v?.color) ? v!.color.trim() : null,
             };
           }),
         },
@@ -523,7 +524,7 @@ async function notifyOrderConfirmed(orderId: number): Promise<void> {
   if (!order) return;
 
   const lines = order.items
-    .map((i) => `• ${i.productName} (size ${i.sizeName}) × ${i.quantity}`)
+    .map((i) => `• ${i.productName} (size ${i.sizeName}${i.colorName ? `, ${i.colorName}` : ''}) × ${i.quantity}`)
     .join('\n');
 
   const text =

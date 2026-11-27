@@ -19,6 +19,8 @@ import { sizeWithAge } from '@/lib/format';
 export interface SizeOption {
   id: number;
   size: string;
+  /** Null when the article carries no real colour. */
+  color: string | null;
   ageLabel: string | null;
   inStock: boolean;
   available: number;

@@ -150,7 +150,10 @@ const imageParams = z.object({
 
 export const imageUploadSchema = z.object({
   params: z.object({ id: z.string().regex(/^\d+$/, 'ID must be a number') }),
-  body: z.object({ alt: z.string().max(200).optional().nullable() }),
+  body: z.object({
+    alt: z.string().max(200).optional().nullable(),
+    color: z.string().max(60).optional().nullable(),
+  }),
 });
 
 export const updateImageSchema = z.object({
@@ -159,8 +162,9 @@ export const updateImageSchema = z.object({
     .object({
       alt: z.string().max(200).optional().nullable(),
       isPrimary: z.literal(true).optional(),
+      color: z.string().max(60).optional().nullable(),
     })
-    .refine((b) => b.alt !== undefined || b.isPrimary !== undefined, 'Nothing to change'),
+    .refine((b) => b.alt !== undefined || b.isPrimary !== undefined || b.color !== undefined, 'Nothing to change'),
 });
 
 export const reorderImagesSchema = z.object({

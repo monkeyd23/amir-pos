@@ -30,6 +30,8 @@ export interface QuoteLine {
   productName: string;
   size: string;
   ageLabel: string | null;
+  /** Null when the variant carries no real colour. */
+  color: string | null;
   quantity: number;
   unitPrice: number;
   mrp: number;
@@ -76,6 +78,7 @@ export async function buildQuote(req: QuoteRequest) {
       productName: l.productName,
       size: l.size,
       ageLabel: l.ageLabel,
+      color: l.color,
       quantity: l.quantity,
       unitPrice: l.unitPrice,
       mrp: l.mrp,

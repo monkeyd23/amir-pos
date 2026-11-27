@@ -3,6 +3,7 @@ import prisma from '../../config/database';
 import { AppError } from '../../middleware/errorHandler';
 import { MediaStorage, mediaStorage } from '../../services/media-storage';
 import { IMAGE_CONTENT_TYPES, IMAGE_EXTENSIONS, readImageMeta } from './image-meta';
+import { colorKey, isNamedColor } from '../shop/colors';
 
 /**
  * Product photos for the storefront and the ERP.
@@ -13,9 +14,13 @@ import { IMAGE_CONTENT_TYPES, IMAGE_EXTENSIONS, readImageMeta } from './image-me
  * order the shop sets in the ERP is exactly the order a shopper sees. Choosing
  * a main photo therefore moves it to the front; deleting the main photo hands
  * the role to the next one.
+ *
+ * A photo can also name the colour it shows, so the website swaps the gallery
+ * when a shopper picks a colour. Untagged photos suit every colour.
  */
 
-export const MAX_IMAGES_PER_PRODUCT = 12;
+/** Room for a few photos of each colour an article comes in. */
+export const MAX_IMAGES_PER_PRODUCT = 30;
 /** The browser shrinks photos before sending, so anything near this is a mistake. */
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MIN_EDGE = 200;
@@ -40,12 +45,29 @@ const PUBLIC_FIELDS = {
   height: true,
   sortOrder: true,
   isPrimary: true,
+  color: true,
   createdAt: true,
 };
 
 async function requireProduct(productId: number) {
   const product = await prisma.product.findUnique({ where: { id: productId }, select: { id: true } });
   if (!product) throw new AppError('Product not found', 404);
+}
+
+/**
+ * The colour a photo is tagged with, spelt the way the product's variants spell
+ * it. Only a colour the product actually comes in can be chosen, so a tag can
+ * never point at nothing; null (or empty) clears the tag.
+ */
+async function resolveColor(productId: number, color: string | null | undefined): Promise<string | null> {
+  if (!color || !color.trim()) return null;
+  const variants = await prisma.productVariant.findMany({
+    where: { productId, isActive: true },
+    select: { color: true },
+  });
+  const match = variants.find((v) => isNamedColor(v.color) && colorKey(v.color) === colorKey(color));
+  if (!match) throw new AppError(`This product does not come in "${color.trim()}"`, 400);
+  return match.color.trim();
 }
 
 async function requireImage(productId: number, imageId: number) {
@@ -63,9 +85,11 @@ export async function addImage(
   productId: number,
   body: Buffer,
   alt: string | null | undefined,
-  storage: MediaStorage = mediaStorage
+  storage: MediaStorage = mediaStorage,
+  color?: string | null
 ) {
   await requireProduct(productId);
+  const tag = await resolveColor(productId, color);
 
   if (body.length > MAX_IMAGE_BYTES) throw new AppError('That photo is too large (8 MB at most)', 400);
   const meta = readImageMeta(body);
@@ -94,6 +118,7 @@ export async function addImage(
           url: storage.publicUrl(key),
           storageKey: key,
           alt: alt?.trim() || null,
+          color: tag,
           width: meta.width,
           height: meta.height,
           sortOrder: last ? last.sortOrder + 1 : 0,
@@ -112,9 +137,10 @@ export async function addImage(
 export async function updateImage(
   productId: number,
   imageId: number,
-  patch: { alt?: string | null; isPrimary?: boolean }
+  patch: { alt?: string | null; isPrimary?: boolean; color?: string | null }
 ) {
   await requireImage(productId, imageId);
+  const tag = patch.color === undefined ? undefined : await resolveColor(productId, patch.color);
 
   return prisma.$transaction(async (tx) => {
     if (patch.isPrimary === true) {
@@ -128,6 +154,9 @@ export async function updateImage(
     }
     if (patch.alt !== undefined) {
       await tx.productImage.update({ where: { id: imageId }, data: { alt: patch.alt?.trim() || null } });
+    }
+    if (tag !== undefined) {
+      await tx.productImage.update({ where: { id: imageId }, data: { color: tag } });
     }
     return tx.productImage.findUniqueOrThrow({ where: { id: imageId }, select: PUBLIC_FIELDS });
   });

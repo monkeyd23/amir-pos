@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getProduct, getShopConfig } from '@/lib/api';
-import BuyPanel from '@/components/BuyPanel';
+import ProductView from '@/components/ProductView';
 import ProductCard from '@/components/ProductCard';
 import { SITE_URL } from '@/lib/config';
 
@@ -73,40 +73,18 @@ export default async function ProductPage({ params }: Params) {
           <span>{p.name}</span>
         </nav>
 
-        <div className="grid gap-10 lg:grid-cols-[1.15fr_1fr]">
-          {/* Gallery */}
-          <div className="flex flex-col gap-2.5">
-            <div className="aspect-[4/5] bg-shell">
-              {p.images[0] ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={p.images[0].url}
-                  alt={p.images[0].alt || p.name}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <span className="flex h-full items-center justify-center text-[10px] uppercase tracking-[0.2em] text-[#bbaa9c]">
-                  Photograph
-                </span>
-              )}
-            </div>
-            {p.images.length > 1 && (
-              <div className="grid grid-cols-4 gap-2.5">
-                {p.images.slice(1, 5).map((img: any, i: number) => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    key={i}
-                    src={img.url}
-                    alt={img.alt || `${p.name} view ${i + 2}`}
-                    className="aspect-[4/5] w-full object-cover"
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Buy column */}
-          <div className="flex flex-col gap-5">
+        <ProductView
+          images={p.images}
+          colors={p.colors ?? []}
+          productName={p.name}
+          articleCode={p.articleCode}
+          priceFrom={p.priceFrom}
+          priceTo={p.priceTo}
+          mrpFrom={p.mrpFrom}
+          variants={p.variants}
+          codBlocked={p.codBlocked}
+          checkoutEnabled={checkoutEnabled}
+          header={
             <div>
               <h1 className="text-[28px] leading-tight sm:text-[31px]">{p.name}</h1>
               {p.category && (
@@ -119,25 +97,15 @@ export default async function ProductPage({ params }: Params) {
                 Article code <span className="font-medium tracking-wider text-body">{p.articleCode}</span>
               </p>
             </div>
-
-            <BuyPanel
-              productName={p.name}
-              articleCode={p.articleCode}
-              priceFrom={p.priceFrom}
-              priceTo={p.priceTo}
-              mrpFrom={p.mrpFrom}
-              variants={p.variants}
-              codBlocked={p.codBlocked}
-              checkoutEnabled={checkoutEnabled}
-            />
-
-            {p.description && (
+          }
+          footer={
+            p.description && (
               <p className="border-t border-line pt-5 text-[14.5px] leading-relaxed text-body">
                 {p.description}
               </p>
-            )}
-          </div>
-        </div>
+            )
+          }
+        />
 
         {p.related?.length > 0 && (
           <section className="mt-14 border-t border-line pt-9">
