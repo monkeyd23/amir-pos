@@ -41,3 +41,6 @@ storefront/next-env.d.ts
 
 # Uploaded product photos in local development (services/media-storage.ts)
 backend/media/
+.envrc
+.secrets/
+.jira/
