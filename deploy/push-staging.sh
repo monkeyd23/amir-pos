@@ -181,14 +181,20 @@ fi
 rm -rf \$S"
 
 # -------------------------------------------------------------- smoke check --
+# The staging shop is behind a password the deploy user does not hold, so the
+# storefront itself is checked on the box (loopback, no nginx), and the public
+# address must answer 401: that proves nginx is up and the password enforced.
 echo "▶ Smoke check"
 FAIL=0
-for u in "$ERP_URL/api/v1/health" "$ERP_URL/" "$SHOP_URL/"; do
-  CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 "$u")
-  echo "  $u -> $CODE"
-  [ "$CODE" = "200" ] || FAIL=1
-done
+check() { # <expected> <actual> <label>
+  echo "  $3 -> $2"
+  [ "$2" = "$1" ] || { echo "    expected $1" >&2; FAIL=1; }
+}
+check 200 "$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 "$ERP_URL/api/v1/health")" "$ERP_URL/api/v1/health"
+check 200 "$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 "$ERP_URL/")" "$ERP_URL/"
+check 200 "$(remote_run "curl -s -o /dev/null -w '%{http_code}' --max-time 25 http://127.0.0.1:3101/")" "storefront on the box (127.0.0.1:3101)"
+check 401 "$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 "$SHOP_URL/")" "$SHOP_URL/ without the password"
 [ "$FAIL" -eq 0 ] || { echo "✗ Staging smoke check failed" >&2; exit 1; }
 echo "✓ Staging now runs $BRANCH @ $SHORT"
 echo "  ERP:  $ERP_URL"
-echo "  Shop: $SHOP_URL"
+echo "  Shop: $SHOP_URL  (user stage, password in /root/.amir-staging-shop-password on the box)"
