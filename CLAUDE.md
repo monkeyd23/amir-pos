@@ -317,6 +317,14 @@ position 0 on every change, because the storefront orders by it.
 Storage is local disk behind nginx for now (`docs/deploy-notes.md`); moving to
 object storage is a second `MediaStorage` plus a copy keyed on `storageKey`.
 
+A photo can be tagged with the colour it shows (`ProductImage.color`, only a
+colour the product's variants carry, spelt as they spell it; NULL suits every
+colour). The website picks a colour first, then narrows the sizes to it and
+shows that colour's photos followed by the untagged ones
+(`shop/colors.ts` → `galleryFor`, tested). What counts as a colour, and when
+two spellings match, is `shared/src/product-colors.ts`, so the ERP picker and
+the server agree.
+
 Every product also has a permanent `articleCode`: a sequential number padded to
 three digits (001, 002, ..., 1000), assigned by the DATABASE (`new_article_code()`
 on `article_code_seq`) so imports and seeds get one too. Links accept it with or
