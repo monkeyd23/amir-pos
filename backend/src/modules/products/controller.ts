@@ -2,6 +2,7 @@ import { Response, NextFunction } from 'express';
 import { AuthRequest } from '../../middleware/auth';
 import * as productService from './service';
 import * as images from './images';
+import { shopConfig } from '../../config/shop';
 
 export const listProducts = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
@@ -125,7 +126,11 @@ const imageId = (req: AuthRequest) => parseInt(req.params.imageId, 10);
 
 export const listImages = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    res.json({ success: true, data: await images.listImages(productId(req)) });
+    res.json({
+      success: true,
+      data: await images.listImages(productId(req)),
+      meta: { shopUrl: shopConfig.identity.siteUrl },
+    });
   } catch (error) {
     next(error);
   }

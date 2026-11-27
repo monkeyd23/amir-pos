@@ -57,6 +57,14 @@ UPDATE settings
    SET value = jsonb_set(value::jsonb, '{vpa}', '"staging@invalid"')
  WHERE key = 'upiConfig' AND value::jsonb ? 'vpa';
 
+-- Photos: prod stores each photo's absolute prod URL. Point them at staging's
+-- own copy of the media folder (refresh-data.sh copies the files), so staging
+-- never loads anything from prod. Not a customer/money switch: this one keeps
+-- the two copies apart.
+UPDATE product_images
+   SET url = 'https://stage-shop.sabihasethnic.com/media/' || substr(url, length('https://shop.sabihasethnic.com/media/') + 1)
+ WHERE url LIKE 'https://shop.sabihasethnic.com/media/%';
+
 COMMIT;
 
 -- Proof for the refresh log.
@@ -67,4 +75,6 @@ UNION ALL
 SELECT 'vendors with a routable phone', count(*) FROM vendors WHERE phone ~ '^\+?(91)?[6-9]'
 UNION ALL
 SELECT 'upi accounts with a real vpa', count(*) FROM settings, jsonb_array_elements(CASE WHEN jsonb_typeof(value::jsonb->'accounts') = 'array' THEN value::jsonb->'accounts' ELSE '[]'::jsonb END) a
- WHERE key = 'upiConfig' AND a->>'vpa' NOT LIKE '%@invalid';
+ WHERE key = 'upiConfig' AND a->>'vpa' NOT LIKE '%@invalid'
+UNION ALL
+SELECT 'photos still loading from prod', count(*) FROM product_images WHERE url LIKE 'https://shop.sabihasethnic.com/%';

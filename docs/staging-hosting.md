@@ -120,24 +120,36 @@ on one box cannot share. This list is complete.
 13. Staging migrates automatically on every deploy; prod is migrated by hand before `push.sh`.
     Same migrations, same result.
 
+**Kept private and apart from prod** (asked for on 28-11-2026):
+
+14. Both staging sites send `X-Robots-Tag: noindex, nofollow` on every response.
+15. The staging storefront is behind a password (nginx basic auth, user `stage`). The plain
+    password is on the box in `/root/.amir-staging-shop-password` (root only); nginx holds only
+    the hash in `/etc/nginx/amir-staging.htpasswd`. Two paths stay open: `/media/` (the staging
+    ERP shows those photos on its own pages) and the payment webhook (a gateway cannot type a
+    password and the webhook checks its own signature). The staging ERP has no basic auth: its
+    API calls carry their own `Authorization: Bearer` header, which would collide with it, and the
+    ERP login guards every screen already.
+16. Product photos: prod stores each photo's absolute prod URL, so `scrub.sql` rewrites
+    `https://shop.sabihasethnic.com/media/...` to `https://stage-shop.sabihasethnic.com/media/...`
+    and the refresh copies the files into staging's own folder (`/opt/amir-pos-staging/media`).
+    Staging never loads a photo from prod, and photos uploaded or deleted on staging touch only
+    staging's folder.
+
 What is deliberately **not** different: payment provider (prod has none configured, staging the
 same), `NODE_ENV`, `SHOP_CHECKOUT_ENABLED` (false on both), staff accounts and the Owner PIN,
-prices, stock, bills, customer names. Not added either: `noindex` headers or basic auth on staging
-(they would make staging differ from prod). The staging storefront is therefore public and
-indexable; if search engines start listing it, adding `X-Robots-Tag: noindex` to its vhost is the
-one-line fix, and it would be difference 14.
+prices, stock, bills, customer names.
+
+The ERP's "View on website" links follow the server: the photos endpoint
+(`GET /products/:id/images`) returns `meta.shopUrl`, which is `SHOP_SITE_URL` when set (staging:
+`https://stage-shop.sabihasethnic.com`) and otherwise the live shop (prod sets nothing, so prod
+is unchanged). That keeps one Angular build for both and is not a staging mode: it is the shop
+address read from config instead of compiled in.
 
 Known effect of the masking: storefront login on staging cannot receive a code (the phones are
 masked and WhatsApp is off, exactly as intended), so customer-account flows on the staging shop
-cannot be completed end to end. Browsing, cart and product pages work.
-
-Product photos uploaded on prod are stored in the database with their full prod URL
-(`https://shop.sabihasethnic.com/media/...`), so staging pages show those photos loaded from prod,
-exactly as prod does. Photos uploaded on staging go to staging's own media folder and URL. The
-storefront's "Order on WhatsApp" link opens the shop's real WhatsApp number, as on prod.
-
-The ERP's "View on website" links point at `https://shop.sabihasethnic.com` (compiled into the
-Angular production build, `environment.prod.ts`), so from staging they open the live shop.
+cannot be completed end to end. Browsing, cart and product pages work. The storefront's "Order on
+WhatsApp" link opens the shop's real WhatsApp number, as on prod (accepted).
 
 ## What is on the server
 
@@ -148,15 +160,16 @@ Angular production build, `environment.prod.ts`), so from staging they open the 
 | Storefront | `/opt/amir-shop-staging/app` (previous build in `app.prev`) |
 | Photos | `/opt/amir-pos-staging/media` |
 | Units | `/etc/systemd/system/amir-pos-staging.service`, `amir-shop-staging.service` (enabled) |
-| nginx | `/etc/nginx/sites-available/amir-pos-staging`, `amir-shop-staging` (+ certbot certs `stage.`, `stage-shop.`) |
+| nginx | `/etc/nginx/sites-available/amir-pos-staging`, `amir-shop-staging` (full files from `deploy/staging/nginx-stage*.conf`, certbot certs `stage.`, `stage-shop.`) |
+| Shop password | user `stage`; hash in `/etc/nginx/amir-staging.htpasswd`, plain text in `/root/.amir-staging-shop-password` (root only) |
 | Databases | `amir_pos_staging` (live), `amir_pos_staging_tpl` (masked prod copy, used by `--reset-db`) |
 | DB password | `/root/.amir-staging-db-password` (root only) and the staging `.env` |
 | sudoers | `/etc/sudoers.d/amir-staging`: start / stop / restart / is-active of the two staging units, last 40 log lines |
 | Root-only tools | `/usr/local/sbin/amir-staging-refresh`, `/usr/local/share/amir-staging/scrub.sql` (root-owned, because root runs them) |
 | Deploy key (laptop) | `~/work/personal/.ssh/amir_staging_ed25519`, known hosts next to it |
 
-Sources for all of it are in `deploy/staging/` (`setup-server.sh` is idempotent and recreates
-everything above except the certificates).
+Sources for all of it are in `deploy/staging/`. `setup-server.sh` is idempotent and recreates
+everything above, requesting a certificate first for any staging host that has none.
 
 ## Deploying to staging
 

@@ -11,7 +11,8 @@
 #   folders     /opt/amir-pos-staging, /opt/amir-shop-staging
 #   database    role amir_staging, databases amir_pos_staging(_tpl)
 #   systemd     amir-pos-staging (:3100), amir-shop-staging (:3101)
-#   nginx       stage.sabihasethnic.com, stage-shop.sabihasethnic.com
+#   nginx       stage.sabihasethnic.com, stage-shop.sabihasethnic.com (TLS via certbot,
+#               shop behind basic auth user "stage", both noindex)
 #   sudoers     amir-staging may start/stop/restart those two units, nothing else
 # See docs/staging-hosting.md.
 set -euo pipefail
@@ -88,17 +89,35 @@ install -m 644 "$SRC/amir-shop-staging.service" /etc/systemd/system/amir-shop-st
 systemctl daemon-reload
 systemctl enable amir-pos-staging amir-shop-staging
 
-echo "▶ nginx vhosts"
-# Only ever install a vhost that is not there yet: once certbot has added the
-# 443 block, re-running this must not wipe it.
-for pair in "nginx-stage.conf:amir-pos-staging" "nginx-stage-shop.conf:amir-shop-staging"; do
-  f=${pair%%:*}; name=${pair##*:}
-  if [ ! -f "/etc/nginx/sites-available/$name" ]; then
-    install -m 644 "$SRC/$f" "/etc/nginx/sites-available/$name"
+echo "▶ Storefront password (basic auth)"
+# User "stage". The plain password is kept root-only on the box so it can be
+# handed to reviewers; nginx only ever sees the hash.
+SHOP_PW=/root/.amir-staging-shop-password
+if [ ! -s /etc/nginx/amir-staging.htpasswd ]; then
+  ( umask 077; openssl rand -base64 18 | tr -d '/+=' | cut -c1-20 > "$SHOP_PW" )
+  printf 'stage:%s\n' "$(openssl passwd -apr1 -in "$SHOP_PW")" > /etc/nginx/amir-staging.htpasswd
+fi
+chown root:www-data /etc/nginx/amir-staging.htpasswd
+chmod 640 /etc/nginx/amir-staging.htpasswd
+
+echo "▶ nginx vhosts (and their certificates)"
+# The vhosts in the repo are the final, TLS-included files. A host without a
+# certificate yet first gets a bare port-80 block so certbot can prove the
+# domain, then the real file replaces it.
+for pair in "nginx-stage.conf:amir-pos-staging:stage.sabihasethnic.com" \
+            "nginx-stage-shop.conf:amir-shop-staging:stage-shop.sabihasethnic.com"; do
+  IFS=: read -r f name host <<<"$pair"
+  if [ ! -f "/etc/letsencrypt/live/$host/fullchain.pem" ]; then
+    printf 'server {\n    listen 80;\n    listen [::]:80;\n    server_name %s;\n    return 404;\n}\n' "$host" \
+      > "/etc/nginx/sites-available/$name"
+    ln -sf "/etc/nginx/sites-available/$name" "/etc/nginx/sites-enabled/$name"
+    nginx -t && systemctl reload nginx
+    certbot certonly --nginx --non-interactive --cert-name "$host" -d "$host"
   fi
+  install -m 644 "$SRC/$f" "/etc/nginx/sites-available/$name"
   ln -sf "/etc/nginx/sites-available/$name" "/etc/nginx/sites-enabled/$name"
 done
 nginx -t
 systemctl reload nginx
 
-echo "✓ Staging scaffolding in place. Next: amir-staging-refresh, then certbot, then deploy/push-staging.sh."
+echo "✓ Staging scaffolding in place. Next: amir-staging-refresh, then deploy/push-staging.sh."

@@ -28,6 +28,15 @@ export const shopConfig = {
     ...SHOP_IDENTITY,
     whatsappNumber: process.env.SHOP_WHATSAPP_NUMBER || SHOP_IDENTITY.whatsappNumber,
     shopHost: process.env.SHOP_HOST || SHOP_IDENTITY.shopHost,
+    /**
+     * The storefront's public address, for links the ERP prints or opens
+     * ("View on website", the /a/<code> short link). Read at runtime so one
+     * Angular build serves both prod and staging: SHOP_SITE_URL is set on
+     * staging and unset on prod, which falls back to the shop host.
+     */
+    siteUrl: (
+      process.env.SHOP_SITE_URL || `https://${process.env.SHOP_HOST || SHOP_IDENTITY.shopHost}`
+    ).replace(/\/+$/, ''),
   },
 
   /**

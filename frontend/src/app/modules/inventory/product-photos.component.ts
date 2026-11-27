@@ -26,6 +26,8 @@ interface PendingUpload {
 interface ApiResponse<T> {
   success: boolean;
   data: T;
+  /** The photo list also says where the storefront lives (prod or staging). */
+  meta?: { shopUrl?: string };
 }
 
 const MAX_PHOTOS = 12;
@@ -246,8 +248,15 @@ export class ProductPhotosComponent implements OnChanges {
   @Input() articleCode: string | null | undefined = null;
   @Output() listedChange = new EventEmitter<boolean>();
 
-  readonly shopUrl = environment.shopUrl;
-  readonly shopHost = environment.shopUrl.replace(/^https?:\/\//, '');
+  /**
+   * The server's storefront address, from the photo list, so the same build
+   * links to the live shop on prod and to the staging shop on staging. The
+   * compiled value is only the first paint before the list arrives.
+   */
+  shopUrl = environment.shopUrl;
+  get shopHost(): string {
+    return this.shopUrl.replace(/^https?:\/\//, '');
+  }
   savingListed = false;
   copied = false;
   private copiedTimer?: ReturnType<typeof setTimeout>;
@@ -284,6 +293,7 @@ export class ProductPhotosComponent implements OnChanges {
     this.api.get<ApiResponse<ProductPhoto[]>>(this.base).subscribe({
       next: (res) => {
         this.photos = res.data;
+        if (res.meta?.shopUrl) this.shopUrl = res.meta.shopUrl;
         this.loading = false;
       },
       error: () => {
