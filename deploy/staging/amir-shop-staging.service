@@ -1,0 +1,32 @@
+# Staging copy of deploy/amir-shop.service. Differences are marked STAGING and
+# listed in docs/staging-hosting.md. Installed by deploy/staging/setup-server.sh.
+[Unit]
+Description=STAGING Sabiha's Ethnic storefront (Next.js)
+After=network.target amir-pos-staging.service
+Wants=amir-pos-staging.service
+
+[Service]
+Type=simple
+# STAGING: own Unix user.
+User=amir-staging
+WorkingDirectory=/opt/amir-shop-staging/app/storefront
+Environment=NODE_ENV=production
+# STAGING: ports and hostnames.
+Environment=PORT=3101
+Environment=HOSTNAME=127.0.0.1
+Environment=SHOP_API_BASE=http://127.0.0.1:3100/api/shop/v1
+Environment=SHOP_SITE_URL=https://stage-shop.sabihasethnic.com
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=3
+Environment=NODE_OPTIONS=--max-old-space-size=512
+# STAGING: lower CPU priority and a memory ceiling, as for the API.
+Nice=10
+CPUQuota=100%
+MemoryMax=1G
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=amir-shop-staging
+
+[Install]
+WantedBy=multi-user.target

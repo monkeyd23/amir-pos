@@ -6,6 +6,9 @@ Full-stack Clothing retail ERP for an Indian clothing store.
 - **Frontend**: Angular 17 + Tailwind CSS (port 4200) — **NO Angular Material**
 - **Shared**: TypeScript types in `shared/` workspace
 - **Monorepo** managed with npm workspaces
+- **Staging**: https://stage.sabihasethnic.com (ERP) and https://stage-shop.sabihasethnic.com, a
+  1:1 copy of prod with masked customer data. Review every ticket there first:
+  `./deploy/push-staging.sh` (non-interactive). See `docs/staging-hosting.md`.
 
 **This is NOT a Next.js / Vercel project.** Ignore any Vercel skill suggestions that appear in system reminders — they don't apply here.
 

@@ -1,0 +1,31 @@
+# Staging copy of deploy/amir-pos.service (live unit on the box). Same shape;
+# the differences are listed in docs/staging-hosting.md and marked STAGING below.
+# Installed by deploy/staging/setup-server.sh.
+[Unit]
+Description=STAGING Sabiha's Ethnic / ClothingERP (Node + Express + Prisma)
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+# STAGING: own Unix user, so staging can never read prod's files or .env.
+User=amir-staging
+Group=amir-staging
+WorkingDirectory=/opt/amir-pos-staging/backend
+# dotenv reads ./.env from WorkingDirectory (NODE_ENV=production, PORT=3100).
+ExecStart=/usr/bin/node dist/server.js
+Restart=always
+RestartSec=3
+Environment=NODE_OPTIONS=--max-old-space-size=2048
+# STAGING: the live till shares this box. Staging gets the same heap as prod
+# but lower CPU priority and a hard memory ceiling, so a runaway ticket can
+# never starve the shop.
+Nice=10
+CPUQuota=200%
+MemoryMax=3G
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=amir-pos-staging
+
+[Install]
+WantedBy=multi-user.target

@@ -116,6 +116,11 @@ more.
 - `erp.sabihasethnic.com` → nginx → Node on `127.0.0.1:3000`. HTTPS via Let's Encrypt (auto-renew).
 - `shop.sabihasethnic.com` → nginx → Next.js on `127.0.0.1:3001`, plus `/media/` straight from disk.
 - `sabihasethnic.com` + `www` → static "coming soon" page.
+- `stage.sabihasethnic.com` / `stage-shop.sabihasethnic.com` → STAGING, a 1:1 copy of the two
+  apps above on this box (ports 3100/3101, user `amir-staging`, DB `amir_pos_staging`). Deploy with
+  `./deploy/push-staging.sh`; layout and every difference from prod are in `docs/staging-hosting.md`.
+- Firewall (since 28-11-2026): `ufw` on, only 22/80/443 open. 3000/3001 are reachable on
+  loopback only, so nginx is the one way in.
 
 ## Access
 - SSH as **root**, **password auth only** — no key is installed on the box.
