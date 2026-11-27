@@ -1518,10 +1518,11 @@ export class PosTerminalComponent implements OnInit, OnDestroy, AfterViewInit {
     return lineGuidance(item, this.getLineTotal(item));
   }
 
-  /** Whole rupees like the rest of the bill, rounded UP so ₹19.60 under the
-   *  floor never reads as less than the gap the cashier can see. */
+  /** Whole rupees like the rest of the bill. Rounded to nearest, as the price
+   *  beside it is, so floor − shown price is the gap shown (₹1,400 − ₹1,254 is
+   *  ₹146, not ₹147); never ₹0, since an amber or red line is short by something. */
   formatShortfall(rupees: number): string {
-    return this.formatCurrency(Math.ceil(rupees));
+    return this.formatCurrency(Math.max(1, Math.round(rupees)));
   }
 
   /** The read-only line inside the Owner PIN prompt, or null when no line is guided. */
