@@ -94,6 +94,18 @@ Arithmetic lives in `sales/receipt-pdf.ts` (`computeMrpTotals`, tested), mirrore
 in `pos-terminal.component.ts`, `receipt-print.service.ts` and
 `mobile-cart.service.ts`.
 
+### 3b. Floor-price guidance is display only (KAN-8)
+Each billing-screen line shows `Floor ₹X · Max disc Y%` and its final unit
+price coloured green (at or above floor), amber (below floor, at or above
+landing cost) or red (below landing cost). Floor = landing cost × (1 +
+`recoveryMarkupPct` / 100), rounded UP to ₹5 (Settings → Discount Guidance,
+default 52, owner-only). Arithmetic is `shared/src/discount-guidance.ts`; the
+till reads `getLineTotal`, so bill discounts are apportioned exactly as
+checkout does. It never gates checkout. Landing cost is Owner and Manager
+only: the SERVER leaves `guidance` off `/pos/lookup` and `/pos/products/search`
+for billing roles, and held bills are stored without it (resume refetches).
+Clearance lines and SKUs with no landing cost get none.
+
 ### 4. Clearance is "exchange freely, refund on the Owner PIN"
 A clearance line sets `SaleItem.nonReturnable` at checkout, but that flag no
 longer means "never". The rules live in `shared/src/exchange-policy.ts`, in the
