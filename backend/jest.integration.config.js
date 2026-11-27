@@ -11,6 +11,17 @@
  *
  * Without SHOP_TEST_DATABASE_URL the suites skip rather than fail, so a plain
  * `npm test` on a machine with no database still passes.
+ *
+ * On a brand-new EMPTY database, `prisma migrate deploy` stops at
+ * 20261104160000_numeric_article_codes: its last line calls setval(..., 0),
+ * below the sequence's MINVALUE. The migration is already applied on prod, so
+ * it is left as it is (editing it would change its checksum). Get past it once:
+ *
+ *   npx prisma migrate resolve --rolled-back 20261104160000_numeric_article_codes
+ *   sed "s/^SELECT setval.*$/SELECT setval('article_code_seq', 1, false);/" \
+ *     prisma/migrations/20261104160000_numeric_article_codes/migration.sql | psql "$URL"
+ *   npx prisma migrate resolve --applied 20261104160000_numeric_article_codes
+ *   npx prisma migrate deploy
  */
 /** @type {import('jest').Config} */
 module.exports = {
