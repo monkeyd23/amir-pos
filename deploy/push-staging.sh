@@ -134,6 +134,7 @@ for d in backend/dist backend/public shared/dist backend/prisma; do
   if [ -d \$APP/\$d ]; then mv \$APP/\$d \$APP/\$d.prev; fi
   mv \$S/app/\$d \$APP/\$d
 done
+if [ -f \$APP/.release-commit ]; then cp \$APP/.release-commit \$APP/.release-commit.prev; fi
 cp \$S/.release-commit \$APP/.release-commit
 
 echo '▶ Prisma client'
@@ -171,6 +172,7 @@ if ! sudo -n systemctl is-active amir-pos-staging >/dev/null || ! sudo -n system
     for d in backend/dist backend/public shared/dist backend/prisma; do
       rm -rf \$APP/\$d; mv \$APP/\$d.prev \$APP/\$d
     done
+    if [ -f \$APP/.release-commit.prev ]; then mv \$APP/.release-commit.prev \$APP/.release-commit; fi
     if [ -d \$SHOP/app.prev ]; then rm -rf \$SHOP/app; mv \$SHOP/app.prev \$SHOP/app; fi
     ( cd \$APP/backend && npx prisma generate >/dev/null )
     sudo -n systemctl restart amir-pos-staging
@@ -190,7 +192,9 @@ check() { # <expected> <actual> <label>
   echo "  $3 -> $2"
   [ "$2" = "$1" ] || { echo "    expected $1" >&2; FAIL=1; }
 }
-check 200 "$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 "$ERP_URL/api/v1/health")" "$ERP_URL/api/v1/health"
+# /api/health is the backend itself (an unknown /api/v1 path falls through to
+# the Angular index with a 200), and it must report the commit just shipped.
+check "${SHA:0:7}" "$(curl -s --max-time 25 "$ERP_URL/api/health" | sed -n 's/.*"release":"\([0-9a-f]*\)".*/\1/p')" "$ERP_URL/api/health release"
 check 200 "$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 "$ERP_URL/")" "$ERP_URL/"
 check 200 "$(remote_run "curl -s -o /dev/null -w '%{http_code}' --max-time 25 http://127.0.0.1:3101/")" "storefront on the box (127.0.0.1:3101)"
 check 401 "$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 "$SHOP_URL/")" "$SHOP_URL/ without the password"

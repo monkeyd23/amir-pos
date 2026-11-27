@@ -19,8 +19,10 @@ box can deploy the box.
 
 The script refuses to run on a dirty tree unless you pass `--allow-dirty`, keeps
 the previous release in `backend/dist.prev` / `backend/public.prev`, writes the
-deployed SHA to `/opt/amir-pos/.release-commit`, and fails loudly if the
-post-restart smoke check is not 200.
+deployed SHA to `/opt/amir-pos/.release-commit`, and fails loudly unless the
+post-restart smoke check finds that commit as `release` in
+`https://erp.sabihasethnic.com/api/health` (the backend reads the file at boot and
+leaves `release` out when it cannot). Check by hand which release is live there.
 
 **Rollback:**
 ```bash

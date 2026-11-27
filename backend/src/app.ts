@@ -6,6 +6,7 @@ import path from 'path';
 import { config } from './config';
 import { errorHandler } from './middleware/errorHandler';
 import { notFoundHandler } from './middleware/notFoundHandler';
+import { readRelease } from './utils/release';
 
 // Import routes
 import authRoutes from './modules/auth/routes';
@@ -74,9 +75,10 @@ app.use(morgan(config.nodeEnv === 'development' ? 'dev' : 'combined'));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
-// Health check
+// Health check. `release` is the deployed short commit, left out when unknown.
+const release = readRelease();
 app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  res.json({ status: 'ok', timestamp: new Date().toISOString(), ...(release && { release }) });
 });
 
 // API Routes

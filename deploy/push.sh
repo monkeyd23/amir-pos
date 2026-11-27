@@ -134,6 +134,7 @@ if [ -d shared/dist    ]; then mv shared/dist    shared/dist.prev;    fi
 mv \$S/backend/dist   backend/dist
 mv \$S/backend/public backend/public
 mv \$S/shared/dist    shared/dist
+if [ -f .release-commit ]; then cp .release-commit .release-commit.prev; fi
 cp \$S/.release-commit .release-commit
 chown -R amir:amir backend/dist backend/public backend/prisma shared/dist .release-commit
 
@@ -151,6 +152,7 @@ if ! systemctl is-active --quiet amir-pos; then
   mv backend/dist.prev backend/dist
   mv backend/public.prev backend/public
   mv shared/dist.prev shared/dist
+  if [ -f .release-commit.prev ]; then mv .release-commit.prev .release-commit; fi
   if [ -f backend/prisma/schema.prisma.prev ]; then
     mv backend/prisma/schema.prisma.prev backend/prisma/schema.prisma
     ( cd backend && npx prisma generate >/dev/null 2>&1 )
@@ -165,11 +167,14 @@ rm -rf /tmp/amir-pos-release.tar.gz /tmp/amir-pos-staging"
 
 # -------------------------------------------------------------- smoke check --
 echo "▶ Smoke check"
-CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 https://erp.sabihasethnic.com/api/v1/health)
+# /api/health is the backend itself (anything under /api/v1 that is not a route
+# falls through to the Angular index and answers 200 regardless), and its
+# release must be the commit just shipped, or the old build is still running.
+HEALTH=$(curl -s --max-time 25 https://erp.sabihasethnic.com/api/health)
 APP=$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 https://erp.sabihasethnic.com/)
-echo "  /api/v1/health -> $CODE"
-echo "  /              -> $APP"
-if [ "$CODE" != "200" ] || [ "$APP" != "200" ]; then
+echo "  /api/health -> $HEALTH"
+echo "  /           -> $APP"
+if ! echo "$HEALTH" | grep -q "\"release\":\"${SHA:0:7}\"" || [ "$APP" != "200" ]; then
   echo "✗ Smoke check failed. Roll back on the box with:" >&2
   echo "    cd /opt/amir-pos && rm -rf backend/dist backend/public \\" >&2
   echo "      && mv backend/dist.prev backend/dist && mv backend/public.prev backend/public \\" >&2

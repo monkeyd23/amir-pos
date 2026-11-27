@@ -186,8 +186,9 @@ It never prompts (SSH `BatchMode`, `sudo -n`), so an agent can run it unattended
 exactly as prod does; ship one tarball as `amir-staging`; `npm ci` only when `package-lock.json`
 changed; swap the build in, keeping `.prev`; `prisma generate`; optional DB reset;
 `prisma migrate deploy`; restart both units; roll back automatically if either fails to start;
-smoke check `https://stage.sabihasethnic.com/api/v1/health`, `/` and the storefront. The SHA and
-branch on staging are in `/opt/amir-pos-staging/.release-commit`.
+smoke check that `https://stage.sabihasethnic.com/api/health` reports the shipped commit as
+`release`, then `/` and the storefront. The SHA and branch on staging are in
+`/opt/amir-pos-staging/.release-commit`; `/api/health` shows the short commit.
 
 The deploy user cannot read prod's `.env`, cannot connect to the prod database, and its sudo
 stops at the two staging units.
