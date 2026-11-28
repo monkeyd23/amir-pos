@@ -1,6 +1,7 @@
 import prisma from '../../config/database';
 import { getSetting } from '../settings/service';
-import { dateOnly, isYmd, toIstYmd, Ymd } from '../../utils/ist';
+import { dateOnly, isYmd, toIstYmd, Ymd, ymdOf } from '../../utils/ist';
+import { periodTotals, PeriodTotals, round2 as money } from '../dashboard/metrics';
 
 /**
  * §4.2 — "expenses" in the reports now means PayablePayment rows: money that
@@ -16,6 +17,35 @@ const istDayWindow = (ymd: Ymd): { start: Date; end: Date } => {
   return { start, end: new Date(start.getTime() + DAY_MS) };
 };
 
+/** `YYYY-MM-DD` from a query date, whether it came as a day or a full ISO instant. */
+const queryDay = (q: string): Ymd => q.slice(0, 10);
+
+/**
+ * Sales over a run of trading days, by the dashboard's own definition
+ * (`dashboard/metrics.ts`): every bill that is not void, less the goods
+ * returned on the day each return happened. Reports read the same numbers, so
+ * a report and the dashboard can never disagree about what was sold (KAN-9).
+ * Without a branch it covers every branch.
+ */
+async function tradingTotals(branchId: number | undefined, from: Ymd, to: Ymd): Promise<PeriodTotals> {
+  const ids = branchId ? [branchId] : (await prisma.branch.findMany({ select: { id: true } })).map((b) => b.id);
+  const each = await Promise.all(ids.map((id) => periodTotals({ branchId: id }, { from, to })));
+  const add = (f: (t: PeriodTotals) => number) => money(each.reduce((n, t) => n + f(t), 0));
+  return {
+    grossSales: add((t) => t.grossSales),
+    returnsValue: add((t) => t.returnsValue),
+    totalSales: add((t) => t.totalSales),
+    bills: add((t) => t.bills),
+    items: add((t) => t.items),
+    costedSales: add((t) => t.costedSales),
+    costOfGoods: add((t) => t.costOfGoods),
+    grossProfit: add((t) => t.grossProfit),
+    uncostedLines: add((t) => t.uncostedLines),
+    discount: add((t) => t.discount),
+    preDiscount: add((t) => t.preDiscount),
+  };
+}
+
 export class ReportService {
   // ─── Sales Report ───────────────────────────────────
 
@@ -27,35 +57,30 @@ export class ReportService {
     brandId?: string;
     groupBy?: 'day' | 'week' | 'month';
   }) {
-    const startDate = new Date(query.startDate);
-    const endDate = new Date(query.endDate);
+    const from = queryDay(query.startDate);
+    const to = queryDay(query.endDate);
+    const branchId = query.branchId ? parseInt(query.branchId) : undefined;
+    // Trading days as `@db.Date` values, so the range means the same whatever
+    // timezone the server runs in (CLAUDE.md §7c).
+    const bdStart = dateOnly(from);
+    const bdEnd = new Date(dateOnly(to).getTime() + DAY_MS);
 
-    // §11.0 — trading-day rollups key off businessDate (the shift's day),
-    // not createdAt, so late-night sales count to the shift that opened.
-    // businessDate is a DATE column: use date-only [gte, lt-next-day) bounds.
-    const bdStart = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
-    const bdEnd = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate() + 1);
-
+    // Every bill that is not void. A fully returned bill still happened on its
+    // day; its return takes the value off on the day of the return.
     const where: any = {
       businessDate: { gte: bdStart, lt: bdEnd },
-      status: { in: ['completed', 'partially_returned'] },
+      status: { not: 'void' },
     };
-    if (query.branchId) where.branchId = parseInt(query.branchId);
+    if (branchId) where.branchId = branchId;
+    const returnsWhere: any = { businessDate: { gte: bdStart, lt: bdEnd }, status: 'completed' };
+    if (branchId) returnsWhere.branchId = branchId;
 
-    // Aggregate totals
-    const totals = await prisma.sale.aggregate({
-      where,
-      _sum: { total: true, subtotal: true, taxAmount: true, discountAmount: true },
-      _count: { id: true },
-      _avg: { total: true },
-    });
+    const [totals, tax] = await Promise.all([
+      tradingTotals(branchId, from, to),
+      prisma.sale.aggregate({ where, _sum: { taxAmount: true } }),
+    ]);
 
-    // Total items sold
     const itemsWhere: any = { sale: where };
-    const itemCount = await prisma.saleItem.aggregate({
-      where: itemsWhere,
-      _sum: { quantity: true },
-    });
 
     // Top products
     const topProducts = await prisma.saleItem.groupBy({
@@ -87,36 +112,52 @@ export class ReportService {
       };
     });
 
-    // Daily breakdown — §11.0: bucket by businessDate (trading day), not createdAt.
-    const sales = await prisma.sale.findMany({
-      where,
-      select: { id: true, total: true, businessDate: true, createdAt: true },
-    });
-
-    const dailyMap = new Map<string, { count: number; total: number }>();
-    for (const sale of sales) {
-      // §11.0 — key by the trading day; fall back to createdAt for any legacy
-      // row that somehow lacks a businessDate.
-      const dateKey = (sale.businessDate ?? sale.createdAt).toISOString().split('T')[0];
-      const existing = dailyMap.get(dateKey) || { count: 0, total: 0 };
-      existing.count++;
-      existing.total += Number(sale.total);
-      dailyMap.set(dateKey, existing);
+    // Daily breakdown by trading day: bills on the day they were rung up,
+    // returned goods on the day they came back.
+    const [salesByDay, returnsByDay] = await Promise.all([
+      prisma.sale.groupBy({ by: ['businessDate'], where, _sum: { total: true }, _count: { id: true } }),
+      prisma.returnItem.findMany({
+        where: { returnRecord: returnsWhere },
+        select: { quantity: true, unitPrice: true, returnRecord: { select: { businessDate: true } } },
+      }),
+    ]);
+    const dailyMap = new Map<string, { count: number; gross: number; returns: number }>();
+    const day = (key: string) => {
+      const d = dailyMap.get(key) ?? { count: 0, gross: 0, returns: 0 };
+      dailyMap.set(key, d);
+      return d;
+    };
+    for (const row of salesByDay) {
+      const d = day(ymdOf(row.businessDate!));
+      d.count += row._count.id;
+      d.gross += Number(row._sum.total ?? 0);
+    }
+    for (const ri of returnsByDay) {
+      day(ymdOf(ri.returnRecord.businessDate!)).returns += Number(ri.unitPrice) * ri.quantity;
     }
 
     const dailyBreakdown = Array.from(dailyMap.entries())
-      .map(([date, data]) => ({ date, ...data }))
+      .map(([date, d]) => ({
+        date,
+        count: d.count,
+        gross: money(d.gross),
+        returns: money(d.returns),
+        total: money(d.gross - d.returns),
+      }))
       .sort((a, b) => a.date.localeCompare(b.date));
 
     return {
       period: { startDate: query.startDate, endDate: query.endDate },
-      totalSales: Number(totals._sum.total || 0),
-      totalSubtotal: Number(totals._sum.subtotal || 0),
-      totalTax: Number(totals._sum.taxAmount || 0),
-      totalDiscount: Number(totals._sum.discountAmount || 0),
-      transactionCount: totals._count.id,
-      averageTransactionValue: Number(totals._avg.total || 0),
-      totalItemsSold: Number(itemCount._sum.quantity || 0),
+      /** Net sales: the dashboard's Total Sales for the same days. */
+      totalSales: totals.totalSales,
+      grossSales: totals.grossSales,
+      returnsValue: totals.returnsValue,
+      totalSubtotal: totals.preDiscount,
+      totalTax: money(Number(tax._sum.taxAmount ?? 0)),
+      totalDiscount: totals.discount,
+      transactionCount: totals.bills,
+      averageTransactionValue: totals.bills > 0 ? money(totals.totalSales / totals.bills) : 0,
+      totalItemsSold: totals.items,
       topProducts: topProductsData,
       dailyBreakdown,
     };
@@ -409,19 +450,19 @@ export class ReportService {
       const purchaseRate = Number(v?.costOverride ?? v?.product?.costPrice ?? 0);
       const saleRate = Number(v?.mrpOverride ?? v?.product?.mrp ?? 0);
       // The landed cost snapshotted when the line was sold (SaleItem.unitCost),
-      // so a cost edited later never rewrites a past bill's profit, and this
-      // report and the dashboard always agree. Today's cost is only the
-      // fallback for a line that never had one recorded.
-      const landingCost =
-        soldAtCost != null
-          ? Number(soldAtCost)
-          : Number(v?.landingOverride ?? v?.product?.landingPrice ?? purchaseRate);
+      // so a cost edited later never rewrites a past bill's profit. A line with
+      // no snapshot had no cost when it was sold: it has no profit, and is left
+      // out of the profit totals, exactly as the dashboard leaves it out
+      // (CLAUDE.md §7b). Counting it at zero cost called its whole price profit
+      // (KAN-9).
+      const costKnown = soldAtCost != null;
+      const landingCost = costKnown ? Number(soldAtCost) : null;
       const gstRate = Number(v?.product?.cgstRate ?? 0) + Number(v?.product?.sgstRate ?? 0);
       const grossAmount = saleRate * qty;
       // §pnl — profit is measured against LANDING cost (cost after freight/expenses,
       // i.e. what's actually paid), not the bare purchase rate. landingCost falls
       // back to the purchase rate when no landing price is set.
-      const totalPurchaseValue = landingCost * qty;
+      const totalPurchaseValue = landingCost != null ? landingCost * qty : null;
       // Sale Value = net excluding GST — but only when GST display is ON. When
       // OFF, GST stays hidden so Sale Value = Net. Use the stored line tax when we
       // have it (sales); otherwise back it out from the product's GST rate (returns).
@@ -434,12 +475,13 @@ export class ReportService {
         : net;
       // Gross Profit ₹ = Billed (net, post-discount) − Landing cost. (Same value as
       // the long-standing "profitLoss" column.)
-      const profitLoss = net - totalPurchaseValue;
+      const profitLoss = totalPurchaseValue != null ? net - totalPurchaseValue : null;
       // §pnl-metrics — a ratio is `null` (shown as "—") when its denominator is 0,
       // NOT 0%: a zero-cost ghost has an undefined markup, not a 0% markup. Cost
       // Price = Landing Cost throughout (per spec).
-      const pct = (numer: number, denom: number): number | null =>
-        denom !== 0 ? round2((numer / denom) * 100) : null;
+      const pct = (numer: number | null, denom: number | null): number | null =>
+        numer != null && denom != null && denom !== 0 ? round2((numer / denom) * 100) : null;
+      const opt = (n: number | null, round: (x: number) => number) => (n != null ? round(n) : null);
       return {
         sno,
         billNo,
@@ -451,21 +493,22 @@ export class ReportService {
         saleRate: round4(saleRate),
         grossAmount: round2(grossAmount),
         netAmount: round2(net),
-        totalPurchaseValue: round2(totalPurchaseValue),
+        totalPurchaseValue: opt(totalPurchaseValue, round2),
         totalSaleValue: round2(taxable),
         // GST portion of this line (0 when GST display is off).
         gst: round2(net - taxable),
-        profitLoss: round2(profitLoss),
+        profitLoss: opt(profitLoss, round2),
         // Actual Markup % (post-discount) = (Billed − Landing) / Landing × 100.
         profitLossPct: pct(profitLoss, totalPurchaseValue),
-        landingCost: round4(landingCost),
+        landingCost: opt(landingCost, round4),
         // Markup % as priced = (MRP − Landing) / Landing × 100.
-        markupPct: pct(grossAmount - totalPurchaseValue, totalPurchaseValue),
+        markupPct: pct(totalPurchaseValue != null ? grossAmount - totalPurchaseValue : null, totalPurchaseValue),
         // Gross Profit Margin % = (Billed − Landing) / Billed × 100.
         grossProfitMarginPct: pct(profitLoss, net),
         // Discount % = (MRP − Billed) / MRP × 100.
         discountPct: pct(grossAmount - net, grossAmount),
         isReturn: qty < 0,
+        costKnown,
       };
     };
 
@@ -487,9 +530,15 @@ export class ReportService {
       }
     }
 
-    const sum = (f: (r: (typeof rows)[number]) => number) => round2(rows.reduce((a, r) => a + f(r), 0));
-    const totalPurchase = sum((r) => r.totalPurchaseValue);
-    const totalProfit = sum((r) => r.profitLoss);
+    type Row = (typeof rows)[number];
+    const sum = (f: (r: Row) => number, only: (r: Row) => boolean = () => true) =>
+      round2(rows.filter(only).reduce((a, r) => a + f(r), 0));
+    const costed = (r: Row) => r.costKnown;
+    // Cost, profit and every ratio built on them cover costed lines only.
+    const totalPurchase = sum((r) => r.totalPurchaseValue ?? 0, costed);
+    const totalProfit = sum((r) => r.profitLoss ?? 0, costed);
+    const costedGross = sum((r) => r.grossAmount, costed);
+    const costedNet = sum((r) => r.netAmount, costed);
     const totalGross = sum((r) => r.grossAmount);
     const totalNet = sum((r) => r.netAmount);
     // Period averages are WEIGHTED (computed from period aggregates), not a mean of
@@ -506,9 +555,13 @@ export class ReportService {
       profitLoss: totalProfit,
       // Weighted Actual Markup % across the period.
       profitLossPct: wpct(totalProfit, totalPurchase),
-      markupPct: wpct(totalGross - totalPurchase, totalPurchase),
-      grossProfitMarginPct: wpct(totalProfit, totalNet),
+      markupPct: wpct(costedGross - totalPurchase, totalPurchase),
+      grossProfitMarginPct: wpct(totalProfit, costedNet),
       discountPct: wpct(totalGross - totalNet, totalGross),
+      /** Net amount of the lines with a cost, the base of GP Margin %. */
+      costedNetAmount: costedNet,
+      /** Lines sold with no cost recorded, left out of the profit columns. */
+      uncostedLines: rows.filter((r) => !r.costKnown && !r.isReturn).length,
     };
 
     // §tax — `showGst` lets the UI reveal the GST column only when the switch is on.
@@ -518,99 +571,63 @@ export class ReportService {
   // ─── Daily Summary ──────────────────────────────────
 
   async getDailySummary(query: { date?: string; branchId?: string }) {
-    const targetDate = query.date ? new Date(query.date) : new Date();
-    const startOfDay = new Date(targetDate);
-    startOfDay.setHours(0, 0, 0, 0);
-    const endOfDay = new Date(targetDate);
-    endOfDay.setHours(23, 59, 59, 999);
+    // The India day asked for, or today in India. Sales and returns both roll
+    // up by trading day (a return reduces the day it happens on, §7a), by the
+    // dashboard's definition, so the phone's "Revenue" is the dashboard's
+    // Total Sales (KAN-9). It used to count only completed and part-returned
+    // bills, ignore returns' trading day and read the server's timezone.
+    const summaryYmd: Ymd = query.date && isYmd(query.date.slice(0, 10)) ? query.date.slice(0, 10) : toIstYmd(new Date());
+    const day = dateOnly(summaryYmd);
+    const branchId = query.branchId ? parseInt(query.branchId) : undefined;
 
-    // §11.0 — the EOD trading-day summary keys sales off businessDate (the shift's
-    // day), so a post-midnight sale counts to the shift that opened. businessDate
-    // is a DATE column → use date-only [gte, lt-next-day) bounds.
-    const bdStart = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
-    const bdEnd = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate() + 1);
-
-    const salesWhere: any = {
-      businessDate: { gte: bdStart, lt: bdEnd },
-      status: { in: ['completed', 'partially_returned'] },
-    };
-    // Returns have no businessDate column (§11.0 scope is sales); keep the
-    // calendar-day createdAt window for the returns rollup.
-    const returnsWhere: any = {
-      createdAt: { gte: startOfDay, lte: endOfDay },
-      status: 'completed',
-    };
     // §4.2 — expenses come from actual payable payments on this IST day, not
     // from the legacy approved-expense rule. `totalExpenses` therefore means
     // CASH OUT on the day, not accrued-and-approved spend; the field name is
     // kept so every downstream reader (EOD screen, CSV export) still works.
-    const summaryYmd: Ymd = query.date && isYmd(query.date) ? query.date : toIstYmd(targetDate);
     const payWindow = istDayWindow(summaryYmd);
     const paymentsWhere: any = {
       paidAt: { gte: payWindow.start, lt: payWindow.end },
       // A voided payable's payments never left the business.
       payable: { status: { not: 'void' } },
     };
+    if (branchId) paymentsWhere.payable = { ...paymentsWhere.payable, branchId };
+    const returnsWhere: any = { businessDate: day, status: 'completed', ...(branchId ? { branchId } : {}) };
 
-    if (query.branchId) {
-      const branchId = parseInt(query.branchId);
-      salesWhere.branchId = branchId;
-      returnsWhere.branchId = branchId;
-      paymentsWhere.payable = { ...paymentsWhere.payable, branchId };
-    }
-
-    const [salesAgg, returnsAgg, expensesAgg, salesCount, returnsCount] = await Promise.all([
-      prisma.sale.aggregate({
-        where: salesWhere,
-        _sum: { total: true },
-      }),
-      prisma.return.aggregate({
-        where: returnsWhere,
-        _sum: { total: true },
-      }),
-      prisma.payablePayment.aggregate({
-        where: paymentsWhere,
-        _sum: { amount: true },
-      }),
-      prisma.sale.count({ where: salesWhere }),
+    const [totals, expensesAgg, returnsCount] = await Promise.all([
+      tradingTotals(branchId, summaryYmd, summaryYmd),
+      prisma.payablePayment.aggregate({ where: paymentsWhere, _sum: { amount: true } }),
       prisma.return.count({ where: returnsWhere }),
     ]);
 
-    const totalSales = Number(salesAgg._sum.total || 0);
-    const totalReturns = Number(returnsAgg._sum.total || 0);
+    // totalSales is NET of returns (the dashboard's Total Sales); totalReturns
+    // is the value of the goods that came back, already taken off it.
+    const totalSales = totals.totalSales;
+    const salesCount = totals.bills;
+    const totalReturns = totals.returnsValue;
     const totalExpenses = Number(expensesAgg._sum.amount || 0);
-    const netRevenue = totalSales - totalReturns - totalExpenses;
+    const netRevenue = money(totalSales - totalExpenses);
 
     // Per branch breakdown if no branch filter
     let branchBreakdown: any[] = [];
-    if (!query.branchId) {
+    if (!branchId) {
       const branches = await prisma.branch.findMany({ where: { isActive: true } });
       branchBreakdown = await Promise.all(
         branches.map(async (branch) => {
-          const branchSales = await prisma.sale.aggregate({
-            where: { ...salesWhere, branchId: branch.id },
-            _sum: { total: true },
-          });
-          const branchReturns = await prisma.return.aggregate({
-            where: { ...returnsWhere, branchId: branch.id },
-            _sum: { total: true },
-          });
-          const branchExpenses = await prisma.payablePayment.aggregate({
-            where: { ...paymentsWhere, payable: { ...paymentsWhere.payable, branchId: branch.id } },
-            _sum: { amount: true },
-          });
-
-          const sales = Number(branchSales._sum.total || 0);
-          const returns = Number(branchReturns._sum.total || 0);
+          const [t, branchExpenses] = await Promise.all([
+            tradingTotals(branch.id, summaryYmd, summaryYmd),
+            prisma.payablePayment.aggregate({
+              where: { ...paymentsWhere, payable: { ...paymentsWhere.payable, branchId: branch.id } },
+              _sum: { amount: true },
+            }),
+          ]);
           const expenses = Number(branchExpenses._sum.amount || 0);
-
           return {
             branchId: branch.id,
             branchName: branch.name,
-            sales,
-            returns,
+            sales: t.totalSales,
+            returns: t.returnsValue,
             expenses,
-            netRevenue: sales - returns - expenses,
+            netRevenue: money(t.totalSales - expenses),
           };
         })
       );
@@ -635,7 +652,7 @@ export class ReportService {
     }));
 
     return {
-      date: targetDate.toISOString().split('T')[0],
+      date: summaryYmd,
       totalSales,
       salesCount,
       totalReturns,

@@ -38,7 +38,15 @@
 } @else if (data) {
   <div [class]="fullscreen ? 'fixed inset-0 z-50 bg-surface p-4 sm:p-6 overflow-auto flex flex-col' : ''">
     <div class="flex items-center justify-between gap-3 mb-2">
-      <p class="text-xs text-on-surface-variant/60">{{ data.period.startDate }} &rarr; {{ data.period.endDate }}</p>
+      <div class="min-w-0">
+        <p class="text-xs text-on-surface-variant/60">{{ data.period.startDate | ddmmyyyy }} &rarr; {{ data.period.endDate | ddmmyyyy }}</p>
+        @if (data.totals.uncostedLines > 0) {
+          <p class="mt-1 text-xs text-amber-300" data-testid="pnl-uncosted">
+            {{ data.totals.uncostedLines }} {{ data.totals.uncostedLines === 1 ? 'line has' : 'lines have' }} no cost recorded
+            and {{ data.totals.uncostedLines === 1 ? 'is' : 'are' }} left out of Gross Profit and the margins.
+          </p>
+        }
+      </div>
       <button (click)="toggleFullscreen()"
         class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-on-surface-variant border border-outline-variant/20 rounded-lg hover:bg-surface-container-high/60 transition-colors cursor-pointer">
         <span class="material-symbols-outlined text-base">{{ fullscreen ? 'close_fullscreen' : 'open_in_full' }}</span>
@@ -85,11 +93,11 @@
               <td class="px-3 py-1.5 text-right">{{ n(r.saleRate, 4) }}</td>
               <td class="px-3 py-1.5 text-right">{{ n(r.grossAmount) }}</td>
               <td class="px-3 py-1.5 text-right">{{ n(r.netAmount) }}</td>
-              <td class="px-3 py-1.5 text-right">{{ n(r.totalPurchaseValue) }}</td>
+              <td class="px-3 py-1.5 text-right">{{ orDash(r.totalPurchaseValue) }}</td>
               @if (data.showGst) { <td class="px-3 py-1.5 text-right">{{ n(r.totalSaleValue) }}</td> }
               @if (data.showGst) { <td class="px-3 py-1.5 text-right">{{ n(r.gst) }}</td> }
-              <td class="px-3 py-1.5 text-right">{{ n(r.landingCost, 4) }}</td>
-              <td class="px-3 py-1.5 text-right">{{ n(r.profitLoss) }}</td>
+              <td class="px-3 py-1.5 text-right">{{ orDash(r.landingCost, 4) }}</td>
+              <td class="px-3 py-1.5 text-right">{{ orDash(r.profitLoss) }}</td>
               <td class="px-3 py-1.5 text-right">{{ pct(r.markupPct) }}</td>
               <td class="px-3 py-1.5 text-right">{{ pct(r.profitLossPct) }}</td>
               <td class="px-3 py-1.5 text-right">{{ pct(r.grossProfitMarginPct) }}</td>
