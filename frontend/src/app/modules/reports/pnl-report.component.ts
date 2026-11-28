@@ -6,10 +6,25 @@ import { ApiService } from '../../core/services/api.service';
 import { PageHeaderComponent } from '../../shared/page-header/page-header.component';
 import { ResizableColumnsDirective } from './resizable-columns.directive';
 import { DdMmYyyyPipe } from '../dashboard/dash-ui';
+import { NotificationService } from '../../core/services/notification.service';
+import { formatDdMmYyyy } from '@clothing-erp/shared';
+
+interface TenderPart {
+  mode: string;
+  label: string;
+  amount: number;
+}
 
 interface PnlRow {
   sno: number;
   billNo: string;
+  /** "Walk-in" when the bill has no customer. */
+  customerName: string;
+  /** Empty when the bill has no customer. */
+  customerPhone: string;
+  /** "UPI", or every part of a split bill: "Cash 500 + UPI 700". Refund rows read "Refund: …". */
+  paymentMode: string;
+  payments: TenderPart[];
   itemName: string;
   sku: string;
   barcode: string;
@@ -86,6 +101,9 @@ export class PnlReportComponent implements OnInit {
   data: PnlData | null = null;
   /** Pop-out / fullscreen view of the report table. */
   fullscreen = false;
+  exporting = false;
+  /** Set when the server refuses the report to this role. */
+  forbidden = false;
 
   readonly presets: { id: Preset; label: string }[] = [
     { id: 'today', label: 'Today' },
@@ -95,7 +113,10 @@ export class PnlReportComponent implements OnInit {
     { id: 'year', label: 'This Year' },
   ];
 
-  constructor(private api: ApiService) {}
+  constructor(
+    private api: ApiService,
+    private notify: NotificationService
+  ) {}
 
   ngOnInit(): void {
     this.applyPreset('today');
@@ -155,6 +176,7 @@ export class PnlReportComponent implements OnInit {
     if (!this.startDate || !this.endDate) return;
     this.loading = true;
     this.data = null;
+    this.forbidden = false;
     this.api
       .get<{ success: boolean; data: PnlData }>('/reports/pnl', {
         startDate: this.startDate,
@@ -172,10 +194,33 @@ export class PnlReportComponent implements OnInit {
           this.data = data;
           this.loading = false;
         },
-        error: () => {
+        error: (err) => {
+          this.forbidden = err?.status === 403;
           this.loading = false;
         },
       });
+  }
+
+  /** The report on screen, same dates, as an .xlsx file built by the server. */
+  exportExcel(): void {
+    if (!this.data || this.exporting) return;
+    this.exporting = true;
+    const { startDate, endDate } = this.data.period;
+    this.api.getBlob('/reports/pnl', { startDate, endDate, format: 'xlsx' }).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `pnl-${formatDdMmYyyy(startDate)}-to-${formatDdMmYyyy(endDate)}.xlsx`;
+        a.click();
+        URL.revokeObjectURL(url);
+        this.exporting = false;
+      },
+      error: () => {
+        this.notify.error('Could not export the report. Please try again.');
+        this.exporting = false;
+      },
+    });
   }
 
   num(v: number | null | undefined): number {

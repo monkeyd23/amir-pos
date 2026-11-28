@@ -2,6 +2,7 @@ import prisma from '../../config/database';
 import { getSetting } from '../settings/service';
 import { dateOnly, isYmd, toIstYmd, Ymd, ymdOf } from '../../utils/ist';
 import { periodTotals, PeriodTotals, round2 as money } from '../dashboard/metrics';
+import { customerName, refundTenders, refundText, saleTenders, tenderText, TenderPart } from './pnl-bill';
 
 /**
  * §4.2 — "expenses" in the reports now means PayablePayment rows: money that
@@ -44,6 +45,14 @@ async function tradingTotals(branchId: number | undefined, from: Ymd, to: Ymd): 
     discount: add((t) => t.discount),
     preDiscount: add((t) => t.preDiscount),
   };
+}
+
+/** Bill-level columns repeated on each line of the P&L register. */
+interface BillInfo {
+  customerName: string;
+  customerPhone: string;
+  paymentMode: string;
+  payments: TenderPart[];
 }
 
 export class ReportService {
@@ -402,6 +411,9 @@ export class ReportService {
       orderBy: { createdAt: 'asc' },
       select: {
         saleNumber: true,
+        exchangeCreditAmount: true,
+        customer: { select: { firstName: true, lastName: true, phone: true } },
+        payments: { select: { method: true, amount: true, status: true } },
         items: {
           select: {
             quantity: true,
@@ -421,7 +433,11 @@ export class ReportService {
       orderBy: { createdAt: 'asc' },
       select: {
         id: true,
-        originalSale: { select: { saleNumber: true } },
+        type: true,
+        refundBreakup: true,
+        originalSale: {
+          select: { saleNumber: true, customer: { select: { firstName: true, lastName: true, phone: true } } },
+        },
         items: {
           select: {
             quantity: true,
@@ -445,7 +461,8 @@ export class ReportService {
       qty: number,
       net: number,
       storedTax: number | null,
-      soldAtCost: unknown
+      soldAtCost: unknown,
+      bill: BillInfo
     ) => {
       const purchaseRate = Number(v?.costOverride ?? v?.product?.costPrice ?? 0);
       const saleRate = Number(v?.mrpOverride ?? v?.product?.mrp ?? 0);
@@ -485,6 +502,12 @@ export class ReportService {
       return {
         sno,
         billNo,
+        // KAN-10: who the bill was for and how it was settled. A missing
+        // customer reads "Walk-in" with no mobile, never an error.
+        customerName: bill.customerName,
+        customerPhone: bill.customerPhone,
+        paymentMode: bill.paymentMode,
+        payments: bill.payments,
         itemName: itemName(v),
         sku: v?.sku ?? '',
         barcode: v?.barcode ?? '',
@@ -515,18 +538,34 @@ export class ReportService {
     const rows: ReturnType<typeof buildRow>[] = [];
     let sno = 0;
     for (const sale of sales) {
+      const payments = saleTenders(sale.payments, sale.exchangeCreditAmount);
+      const bill: BillInfo = {
+        customerName: customerName(sale.customer),
+        customerPhone: sale.customer?.phone ?? '',
+        paymentMode: tenderText(payments),
+        payments,
+      };
       for (const it of sale.items) {
         rows.push(
-          buildRow(++sno, sale.saleNumber, it.variant, it.quantity, Number(it.total), Number(it.taxAmount), it.unitCost)
+          buildRow(++sno, sale.saleNumber, it.variant, it.quantity, Number(it.total), Number(it.taxAmount), it.unitCost, bill)
         );
       }
     }
     for (const ret of returns) {
       const billNo = ret.originalSale?.saleNumber ?? `RET-${ret.id}`;
+      // Money going back. A swap pays nothing back: the credit settles the
+      // replacement bill, which lists it under its own payment.
+      const payments = ret.type === 'exchange' ? [] : refundTenders(ret.refundBreakup);
+      const bill: BillInfo = {
+        customerName: customerName(ret.originalSale?.customer),
+        customerPhone: ret.originalSale?.customer?.phone ?? '',
+        paymentMode: ret.type === 'exchange' ? 'Exchanged' : refundText(payments),
+        payments,
+      };
       for (const it of ret.items) {
         const qty = -it.quantity;
         const net = -(Number(it.unitPrice) * it.quantity);
-        rows.push(buildRow(++sno, billNo, it.variant, qty, net, null, it.saleItem?.unitCost));
+        rows.push(buildRow(++sno, billNo, it.variant, qty, net, null, it.saleItem?.unitCost, bill));
       }
     }
 

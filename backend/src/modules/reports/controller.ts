@@ -1,6 +1,7 @@
 import { Response, NextFunction } from 'express';
 import { AuthRequest } from '../../middleware/auth';
 import { reportService } from './service';
+import { pnlFilename, pnlWorkbook } from './pnl-export';
 
 function toCsv(data: any[], columns?: string[]): string {
   if (!data || data.length === 0) return '';
@@ -129,10 +130,19 @@ export class ReportController {
     try {
       const result = await reportService.getPnlReport(req.query as any);
 
+      if (req.query.format === 'xlsx') {
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Content-Disposition', `attachment; filename="${pnlFilename(result)}"`);
+        return res.send(pnlWorkbook(result));
+      }
+
       if (req.query.format === 'csv') {
         const csvData = result.rows.map((r) => ({
           sno: r.sno,
           billNo: r.billNo,
+          customerName: r.customerName,
+          customerPhone: r.customerPhone,
+          paymentMode: r.paymentMode,
           itemName: r.itemName,
           quantity: r.quantity,
           purchaseRate: r.purchaseRate,

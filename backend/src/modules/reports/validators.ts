@@ -58,7 +58,7 @@ export const pnlReportSchema = z.object({
     startDate: z.string().refine((val) => !isNaN(Date.parse(val)), 'Invalid date'),
     endDate: z.string().refine((val) => !isNaN(Date.parse(val)), 'Invalid date'),
     branchId: z.string().optional(),
-    format: z.enum(['json', 'csv']).optional(),
+    format: z.enum(['json', 'csv', 'xlsx']).optional(),
   }),
 });
 
