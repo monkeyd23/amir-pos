@@ -8,6 +8,7 @@ import { upiCreditService } from '../modules/upi-credits/service';
 import { posService } from '../modules/pos/service';
 import { expireDuePoints, expiringSoon } from '../modules/loyalty/expiry';
 import { dateOnly, istToday } from '../utils/ist';
+import { tradingDayAt } from '../utils/business-date';
 
 const TODAY = istToday();
 const stock = async (variantId: number, branchId: number) =>
@@ -27,20 +28,24 @@ describeDb('pending sales', () => {
 
   it('takes the stock off at capture, and only once when finalised on the original day', async () => {
     const { f, owner, barcode } = await setup(5);
-    // Captured "yesterday": the staff member's shift was yesterday's.
-    const yesterday = dateOnly(new Date(Date.parse(TODAY) - 86400_000).toISOString().slice(0, 10));
+    // Captured under the staff member's shift, which dates it.
+    const shiftDay = tradingDayAt();
     await prisma.posSession.create({
-      data: { userId: f.userId, branchId: f.branchId, openingAmount: 0, status: 'open', businessDate: yesterday },
+      data: { userId: f.userId, branchId: f.branchId, openingAmount: 0, status: 'open', businessDate: shiftDay },
     });
 
-    const p = await pendingSaleService.capture(
+    const captured = await pendingSaleService.capture(
       { items: [{ barcode, quantity: 2 }], paymentMode: 'cash', amountReceived: 2900 },
       f.userId,
       f.branchId
     );
-    expect(p.number).toMatch(/^PS\d{4}$/);
-    expect(p.businessDate.toISOString().slice(0, 10)).toBe(yesterday.toISOString().slice(0, 10));
+    expect(captured.number).toMatch(/^PS\d{4}$/);
+    expect(captured.businessDate.toISOString().slice(0, 10)).toBe(shiftDay.toISOString().slice(0, 10));
     expect(await stock(f.variantId, f.branchId)).toBe(3);
+
+    // It was captured yesterday and is billed today: the bill keeps yesterday.
+    const yesterday = new Date(shiftDay.getTime() - 86400_000);
+    const p = await prisma.pendingSale.update({ where: { id: captured.id }, data: { businessDate: yesterday } });
 
     const { sale } = await pendingSaleService.finalize(p.id, {}, owner.id, f.branchId);
     expect(sale.businessDate?.toISOString().slice(0, 10)).toBe(yesterday.toISOString().slice(0, 10));

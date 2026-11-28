@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { PageHeaderComponent } from '../../shared/page-header/page-header.component';
 import { ResizableColumnsDirective } from './resizable-columns.directive';
+import { DdMmYyyyPipe } from '../dashboard/dash-ui';
 
 interface PnlRow {
   sno: number;
@@ -17,13 +18,15 @@ interface PnlRow {
   saleRate: number;
   grossAmount: number;
   netAmount: number;
-  totalPurchaseValue: number;
+  /** null when the line was sold with no cost recorded. */
+  totalPurchaseValue: number | null;
   totalSaleValue: number;
   gst: number;
-  profitLoss: number;
-  /** Actual Markup % (post-discount). null when there's no cost (zero-cost ghost). */
+  /** null when the line was sold with no cost recorded. */
+  profitLoss: number | null;
+  /** Actual Markup % (post-discount). null when there's no cost. */
   profitLossPct: number | null;
-  landingCost: number;
+  landingCost: number | null;
   /** Markup % as priced = (MRP − Landing) / Landing × 100. */
   markupPct: number | null;
   /** Gross Profit Margin % = (Billed − Landing) / Billed × 100. */
@@ -31,6 +34,7 @@ interface PnlRow {
   /** Discount % = (MRP − Billed) / MRP × 100. */
   discountPct: number | null;
   isReturn: boolean;
+  costKnown: boolean;
   /** Show the bill number only on the first row of each bill group. */
   showBill?: boolean;
 }
@@ -48,6 +52,8 @@ interface PnlTotals {
   markupPct: number | null;
   grossProfitMarginPct: number | null;
   discountPct: number | null;
+  /** Lines sold with no cost recorded, left out of cost, profit and the margins. */
+  uncostedLines: number;
 }
 
 interface PnlData {
@@ -69,7 +75,7 @@ type Preset = 'today' | 'week' | 'month' | 'quarter' | 'year' | 'custom';
 @Component({
   selector: 'app-pnl-report',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, PageHeaderComponent, ResizableColumnsDirective],
+  imports: [CommonModule, FormsModule, RouterLink, PageHeaderComponent, ResizableColumnsDirective, DdMmYyyyPipe],
   templateUrl: './pnl-report.component.html',
 })
 export class PnlReportComponent implements OnInit {
@@ -187,7 +193,12 @@ export class PnlReportComponent implements OnInit {
   /** Percentage cell — em-dash when undefined (e.g. a zero-cost ghost has no
    *  defined markup), otherwise the formatted number. */
   pct(v: number | null | undefined): string {
-    return v === null || v === undefined ? '—' : this.n(v);
+    return this.orDash(v);
+  }
+
+  /** A number, or a dash where there is none (a line sold with no cost has no profit). */
+  orDash(v: number | null | undefined, decimals = 2): string {
+    return v === null || v === undefined ? '—' : this.n(v, decimals);
   }
 
   toggleFullscreen(): void {

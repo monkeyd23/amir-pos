@@ -40,6 +40,8 @@ export class ReportController {
         return sendCsvResponse(res, result.dailyBreakdown, 'sales-report.csv', [
           'date',
           'count',
+          'gross',
+          'returns',
           'total',
         ]);
       }

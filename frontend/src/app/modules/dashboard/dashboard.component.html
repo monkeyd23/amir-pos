@@ -260,15 +260,21 @@
           @if (d.returns; as r) {
             <dash-kpi [label]="r.ownOnly ? 'Your Returns' : 'Returns'" (open)="open({ kind: 'returns' })" [valueMax]="24" [valueScale]="10">
               <span kpi-value>{{ r.count }} <span class="text-on-surface-variant/60 font-normal">·</span> {{ r.value | inr }}</span>
-              @if (r.topReasons.length) {
+              @if (r.topReasons.length || r.exchanges) {
                 <!-- One line, whatever the width: the badges shrink, the card never grows. -->
-                <span class="flex min-w-0 gap-1.5 overflow-hidden">
+                <span class="flex min-w-0 items-center gap-1.5 overflow-hidden">
                   @for (reason of r.topReasons; track reason.code) {
                     <span
                       class="min-w-0 truncate rounded-md bg-rose-500/10 px-2 py-0.5 text-[11px] font-medium text-rose-200 ring-1 ring-rose-400/20"
                       [title]="reason.label + ': ' + reason.count"
                     >
                       {{ reason.label }} · {{ reason.count }}
+                    </span>
+                  }
+                  @if (r.exchanges) {
+                    <!-- Swaps are counted apart from refunds: the count and value above are money back. -->
+                    <span class="shrink-0 text-[12px] text-on-surface-variant" data-testid="returns-exchanges">
+                      + {{ r.exchanges }} {{ r.exchanges === 1 ? 'exchange' : 'exchanges' }}
                     </span>
                   }
                 </span>
@@ -370,7 +376,7 @@
                         <span class="min-w-0">
                           <span class="block truncate text-[13px] font-semibold text-on-surface">{{ t.name }}</span>
                           <span class="block truncate text-[11px] text-on-surface-variant">
-                            {{ timeIst(t.at) }}@if (t.mode) { · {{ paymentLabel(t.mode) }}}@if (t.reason) { · {{ t.reason }}}
+                            {{ whenIst(t.at, data()?.meta?.businessDate) }}@if (t.mode) { · {{ paymentLabel(t.mode) }}}@if (t.reason) { · {{ t.reason }}}
                           </span>
                         </span>
                         <span class="text-right text-[13px] font-semibold tabular-nums" [class.text-rose-300]="t.amount < 0" [class.text-on-surface]="t.amount >= 0">

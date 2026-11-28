@@ -7,6 +7,7 @@ import { describeDb, makeFixture, prisma } from './helpers';
 import { posService } from '../modules/pos/service';
 import { salesService } from '../modules/sales/service';
 import { getDashboard } from '../modules/dashboard/service';
+import { reportService } from '../modules/reports/service';
 import { dateOnly, ymdOf } from '../utils/ist';
 import { tradingDayAt } from '../utils/business-date';
 
@@ -220,5 +221,65 @@ describeDb('dashboard numbers', () => {
     const d: any = await getDashboard(owner, { period: 'today' });
     expect(d.eod).toMatchObject({ expected: 2450, counted: 2400, variance: -50, status: 'short', cashSales: 1450 });
     expect(d.eod.tier).toBe('good');
+  });
+
+  it('does not let a shift left open from an ended day freeze Today (KAN-9)', async () => {
+    const ctx = await setup();
+    // Two staff shifts opened on 04-08-2026 and never closed held the live
+    // dashboard on that day for months.
+    for (const userId of [ctx.agent.id, ctx.owner.id]) {
+      await prisma.posSession.create({
+        data: {
+          userId,
+          branchId: ctx.f.branchId,
+          openingAmount: 0,
+          status: 'open',
+          businessDate: dateOnly('2026-08-04'),
+          openedAt: new Date('2026-08-03T21:56:12Z'),
+        },
+      });
+    }
+    await bill(ctx, [ctx.main.barcode], [{ method: 'cash', amount: 1450 }]);
+
+    const d: any = await getDashboard({ userId: ctx.owner.id, role: 'owner', branchId: ctx.f.branchId }, { period: 'today' });
+
+    expect(d.meta.businessDate).toBe(TODAY);
+    expect(d.sales).toMatchObject({ totalSales: 1450, bills: 1 });
+  });
+
+  it('agrees with the reports on what was sold (KAN-9)', async () => {
+    const ctx = await setup();
+    // A fully refunded bill, a partly refunded one and a plain one.
+    const full = await bill(ctx, [ctx.v2.barcode], [{ method: 'upi', amount: 1000 }]);
+    const part = await bill(ctx, [ctx.main.barcode, ctx.main.barcode], [{ method: 'cash', amount: 2900 }]);
+    await bill(ctx, [ctx.main.barcode], [{ method: 'cash', amount: 1450 }]);
+    for (const sale of [full, part]) {
+      const line = await prisma.saleItem.findFirstOrThrow({ where: { saleId: sale.id } });
+      await salesService.processReturn(
+        sale.id,
+        { items: [{ saleItemId: line.id, quantity: 1, condition: 'resellable' }], reasonCode: 'size_issue', refundMode: 'cash' },
+        ctx.f.userId,
+        ctx.f.branchId,
+        'cashier'
+      );
+    }
+
+    const d: any = await getDashboard({ userId: ctx.owner.id, role: 'owner', branchId: ctx.f.branchId }, { period: 'today' });
+    const branchId = String(ctx.f.branchId);
+    const sales = await reportService.getSalesReport({ startDate: TODAY, endDate: TODAY, branchId });
+    const daily = await reportService.getDailySummary({ date: TODAY, branchId });
+    const pnl = await reportService.getPnlReport({ startDate: TODAY, endDate: TODAY, branchId });
+
+    // 1000 + 2900 + 1450 billed, 1000 + 1450 came back.
+    expect(d.sales).toMatchObject({ totalSales: 2900, bills: 3 });
+    expect(sales).toMatchObject({ totalSales: 2900, grossSales: 5350, returnsValue: 2450, transactionCount: 3 });
+    expect(sales.dailyBreakdown).toEqual([{ date: TODAY, count: 3, gross: 5350, returns: 2450, total: 2900 }]);
+    expect(daily).toMatchObject({ totalSales: 2900, salesCount: 3, totalReturns: 2450, returnsCount: 2 });
+    expect(pnl.totals.netAmount).toBe(2900);
+    // The no-cost piece was sold and refunded: it adds nothing to profit, and
+    // is counted as a line with no cost rather than as free profit.
+    expect(pnl.totals.profitLoss).toBe(d.profit.grossProfit);
+    expect(pnl.totals.uncostedLines).toBe(d.profit.uncostedLines);
+    expect(pnl.totals.uncostedLines).toBe(1);
   });
 });
