@@ -1,0 +1,233 @@
+<app-page-header title="Inventory Report" subtitle="Live stock at landing cost, variant-wise (size and colour), and how long it has sat">
+  <a routerLink="/reports"
+     class="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium font-body text-on-surface-variant rounded-lg hover:bg-surface-container-high/60 transition-colors cursor-pointer">
+    <span class="material-symbols-outlined text-base">arrow_back</span>
+    Reports
+  </a>
+</app-page-header>
+
+@if (loading()) {
+  <p class="text-sm text-on-surface-variant/70 py-8 text-center">Loading…</p>
+} @else if (forbidden()) {
+  <p class="text-sm text-on-surface-variant/70 py-8 text-center" data-testid="inv-forbidden">
+    The Inventory Report is for the Owner and Managers only.
+  </p>
+} @else if (failed()) {
+  <div class="py-8 text-center">
+    <p class="text-sm text-on-surface-variant/70">Could not load the report.</p>
+    <button (click)="load()" class="mt-3 px-4 py-2 text-sm font-semibold bg-primary text-on-primary rounded-lg">Try again</button>
+  </div>
+} @else {
+  <!-- Top of report -->
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+    <div class="min-w-0">
+      <p class="text-xs text-on-surface-variant/70">Stock as of {{ asOf() | ddmmyyyy }}</p>
+      @if (allSummary().missingLandingCost > 0) {
+        <p class="mt-1 text-sm font-semibold text-amber-300" data-testid="inv-missing-landing">
+          {{ allSummary().missingLandingCost }} {{ allSummary().missingLandingCost === 1 ? 'article' : 'articles' }} missing Landing Cost
+          <span class="font-normal text-amber-200/80">(listed, left out of every value total)</span>
+        </p>
+      }
+    </div>
+    <button (click)="load()"
+      class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-on-surface-variant border border-outline-variant/20 rounded-lg hover:bg-surface-container-high/60 transition-colors cursor-pointer">
+      <span class="material-symbols-outlined text-base">refresh</span>
+      Refresh
+    </button>
+  </div>
+
+  <!-- ─── Section 1: current stock ─────────────────────────────────── -->
+  <section class="mb-10">
+    <h2 class="font-headline text-lg font-bold text-on-surface mb-3">Current Stock</h2>
+
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+      <div class="rounded-xl bg-surface-container-high p-4">
+        <p class="text-xs text-on-surface-variant">Total pieces</p>
+        <p class="mt-1 font-headline text-2xl font-bold text-on-surface tabular-nums" data-testid="inv-pieces">{{ stockSummary().pieces }}</p>
+      </div>
+      <div class="rounded-xl bg-surface-container-high p-4">
+        <p class="text-xs text-on-surface-variant">Stock Value at Landing Cost</p>
+        <p class="mt-1 font-headline text-2xl font-bold text-on-surface tabular-nums" data-testid="inv-value">{{ stockSummary().value | inr }}</p>
+      </div>
+      <div class="rounded-xl bg-surface-container-high p-4">
+        <p class="text-xs text-on-surface-variant">Missing Landing Cost</p>
+        <p class="mt-1 font-headline text-2xl font-bold tabular-nums" [class.text-amber-300]="stockSummary().missingLandingCost > 0" [class.text-on-surface]="stockSummary().missingLandingCost === 0">
+          {{ stockSummary().missingLandingCost }}
+        </p>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-end gap-4 mb-3">
+      <div>
+        <label class="block text-[10px] font-bold uppercase tracking-widest text-on-surface-variant mb-1" for="inv-category">Category</label>
+        <select id="inv-category" [ngModel]="category()" (ngModelChange)="category.set($event)"
+          class="min-w-[12rem] px-3 py-2 text-sm bg-surface-container-high/60 border border-outline-variant/20 rounded-lg outline-none focus:border-primary">
+          <option value="">All categories</option>
+          @for (c of categories(); track c) { <option [value]="c">{{ c }}</option> }
+        </select>
+      </div>
+      <div>
+        <label class="block text-[10px] font-bold uppercase tracking-widest text-on-surface-variant mb-1" for="inv-size">Size</label>
+        <select id="inv-size" [ngModel]="size()" (ngModelChange)="size.set($event)"
+          class="min-w-[8rem] px-3 py-2 text-sm bg-surface-container-high/60 border border-outline-variant/20 rounded-lg outline-none focus:border-primary">
+          <option value="">All sizes</option>
+          @for (s of sizes(); track s) { <option [value]="s">{{ s }}</option> }
+        </select>
+      </div>
+      <p class="text-xs text-on-surface-variant/70 pb-2">{{ stockSummary().rows }} variants</p>
+    </div>
+
+    <div class="overflow-auto max-h-[60vh] border border-outline-variant/20 rounded-xl">
+      <table class="w-full text-xs whitespace-nowrap">
+        <thead class="text-[10px] uppercase tracking-wider text-on-surface-variant align-bottom [&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-surface-container-high">
+          <tr>
+            <th class="px-3 py-2 text-left whitespace-normal">Article Code</th>
+            <th class="px-3 py-2 text-left">Article Name</th>
+            <th class="px-3 py-2 text-left">Category</th>
+            <th class="px-3 py-2 text-left">Size</th>
+            <th class="px-3 py-2 text-left">Colour</th>
+            <th class="px-3 py-2 text-right">Qty</th>
+            <th class="px-3 py-2 text-right whitespace-normal">Cost Price</th>
+            <th class="px-3 py-2 text-right whitespace-normal">Landing Cost</th>
+            <th class="px-3 py-2 text-right whitespace-normal">Selling Price</th>
+            <th class="px-3 py-2 text-right">MRP</th>
+            <th class="px-3 py-2 text-left whitespace-normal">Purchase Date</th>
+            <th class="px-3 py-2 text-right whitespace-normal min-w-[7rem]">Stock Value at Landing Cost</th>
+          </tr>
+        </thead>
+        <tbody class="font-mono text-on-surface">
+          @for (r of stockRows(); track r.variantId) {
+            <tr class="border-t border-outline-variant/10">
+              <td class="px-3 py-1.5">{{ r.articleCode }}</td>
+              <td class="px-3 py-1.5 font-sans">{{ r.name }}</td>
+              <td class="px-3 py-1.5 font-sans">{{ r.category }}</td>
+              <td class="px-3 py-1.5">{{ r.size }}</td>
+              <td class="px-3 py-1.5 font-sans">{{ r.color }}</td>
+              <td class="px-3 py-1.5 text-right">{{ r.qty }}</td>
+              <td class="px-3 py-1.5 text-right">@if (r.costPrice != null) { {{ r.costPrice | inr }} }</td>
+              <td class="px-3 py-1.5 text-right">@if (r.landingCost != null) { {{ r.landingCost | inr }} }</td>
+              <td class="px-3 py-1.5 text-right">@if (r.sellingPrice != null) { {{ r.sellingPrice | inr }} }</td>
+              <td class="px-3 py-1.5 text-right">@if (r.mrp != null) { {{ r.mrp | inr }} }</td>
+              <td class="px-3 py-1.5">{{ r.purchaseDate | ddmmyyyy }}</td>
+              <td class="px-3 py-1.5 text-right">@if (r.stockValue != null) { {{ r.stockValue | inr }} }</td>
+            </tr>
+          } @empty {
+            <tr><td colspan="12" class="px-3 py-8 text-center text-on-surface-variant/60 font-sans">No stock matches these filters.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ─── Section 2: aging ──────────────────────────────────────────── -->
+  <section>
+    <h2 class="font-headline text-lg font-bold text-on-surface mb-1">Aging</h2>
+    <p class="text-xs text-on-surface-variant/70 mb-4">Age = days since the last sale, or since the purchase date if it has never sold. Dead stock is 91+ days.</p>
+
+    <!-- Part A: bucket cards -->
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
+      @for (b of buckets; track b) {
+        <button type="button" (click)="toggleBucket(b)" [class]="cardClass(b)" [attr.aria-pressed]="isActiveCard(b)"
+          class="rounded-xl p-4 text-left transition-colors cursor-pointer" [attr.data-testid]="'inv-card-' + b">
+          <p class="text-xs font-semibold">{{ b }} days@if (b === dead) { · Dead stock }</p>
+          <p class="mt-1 font-headline text-xl font-bold tabular-nums">{{ pcs(cards()[b].pieces) }}</p>
+          <p class="text-sm tabular-nums opacity-80">{{ cards()[b].value | inr }}</p>
+        </button>
+      }
+    </div>
+
+    <!-- Part B: breakdown -->
+    <div class="inline-flex rounded-lg border border-outline-variant/20 overflow-hidden mb-3">
+      @for (v of [{ id: 'category', label: 'Category-wise' }, { id: 'size', label: 'Size-wise' }, { id: 'overall', label: 'Overall' }]; track v.id) {
+        <button type="button" (click)="setView($any(v.id))"
+          [class]="view() === v.id ? 'bg-primary text-on-primary' : 'text-on-surface-variant hover:bg-surface-container-high/60'"
+          class="px-4 py-2 text-sm font-semibold transition-colors">{{ v.label }}</button>
+      }
+    </div>
+    <div class="overflow-auto border border-outline-variant/20 rounded-xl mb-8">
+      <table class="w-full text-xs whitespace-nowrap">
+        <thead class="text-[10px] uppercase tracking-wider text-on-surface-variant bg-surface-container-high">
+          <tr>
+            <th class="px-3 py-2 text-left">{{ view() === 'category' ? 'Category' : view() === 'size' ? 'Size' : '' }}</th>
+            @for (b of buckets; track b) {
+              <th class="px-3 py-2 text-right" [class.text-rose-300]="b === dead">{{ b }} days</th>
+            }
+            <th class="px-3 py-2 text-right">Total</th>
+          </tr>
+        </thead>
+        <tbody class="text-on-surface">
+          @for (row of breakdown(); track row.key) {
+            <tr class="border-t border-outline-variant/10">
+              <td class="px-3 py-1.5 font-semibold">{{ row.key }}</td>
+              @for (b of buckets; track b) {
+                <td class="p-0 text-right">
+                  <button type="button" (click)="pickCell(row.key, b)" [disabled]="row.cells[b].pieces === 0"
+                    [class]="isActiveCell(row.key, b) ? 'bg-primary/20 ring-2 ring-inset ring-primary' : 'hover:bg-surface-container-high/60'"
+                    class="w-full px-3 py-1.5 text-right tabular-nums cursor-pointer disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent">
+                    <span class="block" [class.text-rose-200]="b === dead && row.cells[b].pieces > 0">{{ pcs(row.cells[b].pieces) }}</span>
+                    <span class="block text-[11px] text-on-surface-variant">{{ row.cells[b].value | inr }}</span>
+                  </button>
+                </td>
+              }
+              <td class="px-3 py-1.5 text-right tabular-nums">
+                <span class="block font-semibold">{{ pcs(row.total.pieces) }}</span>
+                <span class="block text-[11px] text-on-surface-variant">{{ row.total.value | inr }}</span>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Part C: aging detail -->
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
+      <h3 class="font-headline text-base font-bold text-on-surface" data-testid="inv-detail-label">{{ detailLabel() }}</h3>
+      <span class="text-sm text-on-surface-variant tabular-nums" data-testid="inv-detail-totals">
+        {{ pcs(detailSummary().pieces) }} · {{ detailSummary().value | inr }}
+      </span>
+      @if (detail()) {
+        <button type="button" (click)="detail.set(null)"
+          class="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline cursor-pointer">
+          <span class="material-symbols-outlined text-sm">close</span>
+          Clear filter
+        </button>
+      }
+    </div>
+    <div class="overflow-auto max-h-[70vh] border border-outline-variant/20 rounded-xl">
+      <table class="w-full text-xs whitespace-nowrap">
+        <thead class="text-[10px] uppercase tracking-wider text-on-surface-variant align-bottom [&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-surface-container-high">
+          <tr>
+            <th class="px-3 py-2 text-left whitespace-normal">Article Code</th>
+            <th class="px-3 py-2 text-left">Article Name</th>
+            <th class="px-3 py-2 text-left">Category</th>
+            <th class="px-3 py-2 text-left">Size</th>
+            <th class="px-3 py-2 text-left">Colour</th>
+            <th class="px-3 py-2 text-right">Qty</th>
+            <th class="px-3 py-2 text-left whitespace-normal">Last Sale Date</th>
+            <th class="px-3 py-2 text-right">Age (days)</th>
+            <th class="px-3 py-2 text-left">Bucket</th>
+            <th class="px-3 py-2 text-right whitespace-normal min-w-[7rem]">Stock Value at Landing Cost</th>
+          </tr>
+        </thead>
+        <tbody class="font-mono text-on-surface">
+          @for (r of detailRows(); track r.variantId) {
+            <tr class="border-t border-outline-variant/10">
+              <td class="px-3 py-1.5">{{ r.articleCode }}</td>
+              <td class="px-3 py-1.5 font-sans">{{ r.name }}</td>
+              <td class="px-3 py-1.5 font-sans">{{ r.category }}</td>
+              <td class="px-3 py-1.5">{{ r.size }}</td>
+              <td class="px-3 py-1.5 font-sans">{{ r.color }}</td>
+              <td class="px-3 py-1.5 text-right">{{ r.qty }}</td>
+              <td class="px-3 py-1.5">@if (r.lastSaleDate) { {{ r.lastSaleDate | ddmmyyyy }} } @else { <span class="font-sans text-on-surface-variant/70">Never sold</span> }</td>
+              <td class="px-3 py-1.5 text-right">{{ r.ageDays }}</td>
+              <td class="px-3 py-1.5" [class.text-rose-300]="r.bucket === dead">{{ r.bucket }}</td>
+              <td class="px-3 py-1.5 text-right">@if (r.stockValue != null) { {{ r.stockValue | inr }} }</td>
+            </tr>
+          } @empty {
+            <tr><td colspan="10" class="px-3 py-8 text-center text-on-surface-variant/60 font-sans">No stock in this group.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+}

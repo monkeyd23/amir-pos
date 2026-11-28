@@ -3,6 +3,7 @@ import { ReportsComponent } from './reports.component';
 import { VarianceReportComponent } from './variance-report.component';
 import { ChildBirthdayReportComponent } from './child-birthday-report.component';
 import { PnlReportComponent } from './pnl-report.component';
+import { InventoryReportComponent } from './inventory-report.component';
 import { HistoricalSalesReportComponent } from './historical-sales-report.component';
 
 export const REPORTS_ROUTES: Routes = [
@@ -15,4 +16,6 @@ export const REPORTS_ROUTES: Routes = [
   { path: 'child-birthdays', component: ChildBirthdayReportComponent },
   // Profit & Loss — default today, date-range + week/month/quarter/year presets.
   { path: 'pnl', component: PnlReportComponent },
+  // KAN-11: live stock at landing cost, and stock aging.
+  { path: 'inventory', component: InventoryReportComponent },
 ];

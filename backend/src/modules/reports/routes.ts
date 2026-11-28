@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { authenticate, authorize } from '../../middleware/auth';
+import { authenticate, authorize, AuthRequest } from '../../middleware/auth';
+import { stockReport } from './inventory-stock';
 import { validate } from '../../middleware/validate';
 import { reportController } from './controller';
 import {
@@ -21,6 +22,16 @@ router.use(authenticate);
 router.get('/sales', validate(salesReportSchema), (req, res, next) =>
   reportController.salesReport(req, res, next)
 );
+
+// KAN-11: the Real Time Inventory Report. Landing cost and stock value are
+// Owner and Manager only (CLAUDE.md §3b).
+router.get('/inventory-stock', authorize('owner', 'manager'), async (req: AuthRequest, res, next) => {
+  try {
+    res.json({ success: true, data: await stockReport(req.user!.branchId) });
+  } catch (e) {
+    next(e);
+  }
+});
 
 router.get('/inventory', validate(inventoryReportSchema), (req, res, next) =>
   reportController.inventoryReport(req, res, next)

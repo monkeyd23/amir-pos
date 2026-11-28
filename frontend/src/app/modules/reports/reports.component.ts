@@ -61,10 +61,11 @@ export class ReportsComponent {
     {
       icon: 'inventory_2',
       title: 'Inventory Report',
-      description: 'Track stock levels, product movement, low-stock alerts, and inventory valuation across branches.',
+      description: 'Live stock variant-wise at landing cost, and how long it has sat: aging buckets, dead stock, by category and size.',
       gradient: 'from-emerald-500/20 to-teal-500/20',
       iconBg: 'bg-gradient-to-br from-emerald-500 to-teal-500',
       iconColor: 'text-white',
+      route: '/reports/inventory',
     },
     {
       icon: 'group',
