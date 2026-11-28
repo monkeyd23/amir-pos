@@ -78,17 +78,17 @@ export function inventoryWorkbook(report: { asOf: string; rows: StockRow[] }): B
 
   // ─── Current Stock ───
   const stockHead = [
-    'Article Code', 'Article Name', 'Category', 'Size', 'Colour', 'Barcode', 'Qty', 'Cost Price', 'Landing Cost',
+    'Article Code', 'Article Name', 'Barcode', 'SKU', 'Category', 'Size', 'Colour', 'Qty', 'Cost Price', 'Landing Cost',
     'Selling Price', 'MRP', 'Purchase Date', 'Last Sale Date', 'Age (days)', 'Bucket', 'Stock Value at Landing Cost',
   ];
   const stockLine = (r: StockRow): Cell[] => [
-    r.articleCode, r.name, r.category, r.size, r.color, r.barcode, r.qty, r.costPrice, r.landingCost, r.sellingPrice,
+    r.articleCode, r.name, r.barcode, r.sku, r.category, r.size, r.color, r.qty, r.costPrice, r.landingCost, r.sellingPrice,
     r.mrp, date(r.purchaseDate), r.lastSaleDate ? date(r.lastSaleDate) : 'Never sold', r.ageDays, r.bucket, r.stockValue,
   ];
   const totalLine = (t: ReturnType<typeof stockTotals>): Cell[] => [
-    'Total', null, null, null, null, null, t.pieces, null, null, null, null, null, null, null, null, t.value,
+    'Total', null, null, null, null, null, null, t.pieces, null, null, null, null, null, null, null, null, t.value,
   ];
-  const stockWidths = [12, 30, 14, 10, 14, 14, 6, 11, 12, 12, 10, 13, 14, 10, 8, 16];
+  const stockWidths = [12, 30, 14, 18, 14, 10, 14, 6, 11, 12, 12, 10, 13, 14, 10, 8, 16];
   add('Current Stock', [stockHead, ...rows.map(stockLine), totalLine(all)], stockWidths);
 
   // ─── Dead Stock (91+) ───
@@ -101,10 +101,10 @@ export function inventoryWorkbook(report: { asOf: string; rows: StockRow[] }): B
   const countSheet = add(
     'Stock Count',
     [
-      ['Article Code', 'Article Name', 'Category', 'Size', 'Colour', 'Barcode', 'SKU', 'System Qty', 'Counted Qty', 'Difference', 'Notes'],
-      ...rows.map((r): Cell[] => [r.articleCode, r.name, r.category, r.size, r.color, r.barcode, r.sku, r.qty, null, null, null]),
+      ['Article Code', 'Article Name', 'Barcode', 'SKU', 'Category', 'Size', 'Colour', 'System Qty', 'Counted Qty', 'Difference', 'Notes'],
+      ...rows.map((r): Cell[] => [r.articleCode, r.name, r.barcode, r.sku, r.category, r.size, r.color, r.qty, null, null, null]),
     ],
-    [12, 30, 14, 10, 14, 14, 18, 11, 12, 11, 30]
+    [12, 30, 14, 18, 14, 10, 14, 11, 12, 11, 30]
   );
   rows.forEach((_, i) => {
     const n = i + 2;
@@ -119,10 +119,10 @@ export function inventoryWorkbook(report: { asOf: string; rows: StockRow[] }): B
     add(
       'Missing Landing Cost',
       [
-        ['Article Code', 'Article Name', 'Category', 'Size', 'Colour', 'Barcode', 'Qty', 'Cost Price', 'Selling Price', 'MRP'],
-        ...missing.map((r): Cell[] => [r.articleCode, r.name, r.category, r.size, r.color, r.barcode, r.qty, r.costPrice, r.sellingPrice, r.mrp]),
+        ['Article Code', 'Article Name', 'Barcode', 'SKU', 'Category', 'Size', 'Colour', 'Qty', 'Cost Price', 'Selling Price', 'MRP'],
+        ...missing.map((r): Cell[] => [r.articleCode, r.name, r.barcode, r.sku, r.category, r.size, r.color, r.qty, r.costPrice, r.sellingPrice, r.mrp]),
       ],
-      [12, 30, 14, 10, 14, 14, 6, 11, 12, 10]
+      [12, 30, 14, 18, 14, 10, 14, 6, 11, 12, 10]
     );
   }
 

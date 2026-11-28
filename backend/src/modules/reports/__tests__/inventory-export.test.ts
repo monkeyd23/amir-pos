@@ -56,7 +56,15 @@ describe('Inventory Excel download (KAN-11)', () => {
     expect(ws.J2.f).toBe('IF(I2="","",I2-H2)');
   });
 
-  it('names the file after the day', () => {
+  it('puts Barcode and SKU right after the article name on every tab', () => {
+    for (const name of ['Current Stock', 'Dead Stock (91+)', 'Stock Count', 'Missing Landing Cost']) {
+      expect(sheet(name)[0].slice(0, 4)).toEqual(['Article Code', 'Article Name', 'Barcode', 'SKU']);
+    }
+    const dead = sheet('Dead Stock (91+)');
+    expect(dead[1].slice(2, 4)).toEqual(['100000001', 'K-30-BLA']);
+  });
+
+    it('names the file after the day', () => {
     expect(inventoryFilename('2026-11-28')).toBe('inventory-28-11-2026.xlsx');
   });
 });
