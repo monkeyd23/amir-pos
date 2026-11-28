@@ -29,6 +29,7 @@ import {
   KpiCardComponent,
   paymentLabel,
   timeIst,
+  whenIst,
 } from './dash-ui';
 import {
   ActionableItem,
@@ -340,6 +341,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   readonly paymentLabel = paymentLabel;
   readonly timeIst = timeIst;
+  readonly whenIst = whenIst;
 
   marginTier(): Tier {
     const lvl = this.data()?.profit?.coverageLevel;

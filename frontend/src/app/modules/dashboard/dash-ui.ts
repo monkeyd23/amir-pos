@@ -1,6 +1,15 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, Pipe, PipeTransform } from '@angular/core';
 import { NgClass } from '@angular/common';
-import { Comparison, formatDdMmYyyy, formatInr, formatInrCompact, formatIndianNumber } from '@clothing-erp/shared';
+import {
+  Comparison,
+  formatDdMmYyyy,
+  formatInr,
+  formatInrCompact,
+  formatIndianNumber,
+  formatIstDate,
+  formatIstDateTime,
+  formatIstTime,
+} from '@clothing-erp/shared';
 import type { Tier } from './dashboard.models';
 
 /** ₹1,20,000 (checklist #31). `compact` gives ₹1.2L for tight spaces. */
@@ -21,11 +30,15 @@ export class IndianNumberPipe implements PipeTransform {
   }
 }
 
-/** DD-MM-YYYY (checklist #16). */
+/**
+ * DD-MM-YYYY (checklist #16). A trading day (`YYYY-MM-DD`) prints as it is;
+ * an instant prints as its India calendar day, so a bill rung at 00:30 IST is
+ * not shown under the day before (its UTC date).
+ */
 @Pipe({ name: 'ddmmyyyy', standalone: true })
 export class DdMmYyyyPipe implements PipeTransform {
   transform(value: string | Date | null | undefined): string {
-    return formatDdMmYyyy(value);
+    return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? formatDdMmYyyy(value) : formatIstDate(value);
   }
 }
 
@@ -173,6 +186,15 @@ export function paymentLabel(mode: string | null | undefined): string {
 
 export function timeIst(iso: string): string {
   return new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+}
+
+/**
+ * When a transaction happened: the time alone on the trading day shown, the
+ * date as well otherwise. The recent list reaches back across days, and a
+ * bare "9:31 pm" from yesterday read as today.
+ */
+export function whenIst(iso: string, businessDate: string | null | undefined): string {
+  return businessDate && formatIstDate(iso) === formatDdMmYyyy(businessDate) ? formatIstTime(iso) : formatIstDateTime(iso);
 }
 
 /** "Free" is free size, not free of charge: say so wherever it sits beside a price. */
