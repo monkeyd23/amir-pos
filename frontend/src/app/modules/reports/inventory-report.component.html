@@ -88,38 +88,42 @@
       <table class="w-full text-xs whitespace-nowrap">
         <thead class="text-[10px] uppercase tracking-wider text-on-surface-variant align-bottom [&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-surface-container-high">
           <tr>
-            <th class="px-3 py-2 text-left whitespace-normal">Article Code</th>
-            <th class="px-3 py-2 text-left">Article Name</th>
-            <th class="px-3 py-2 text-left">Category</th>
-            <th class="px-3 py-2 text-left">Size</th>
-            <th class="px-3 py-2 text-left">Colour</th>
-            <th class="px-3 py-2 text-right">Qty</th>
-            <th class="px-3 py-2 text-right whitespace-normal">Cost Price</th>
-            <th class="px-3 py-2 text-right whitespace-normal">Landing Cost</th>
-            <th class="px-3 py-2 text-right whitespace-normal">Selling Price</th>
-            <th class="px-3 py-2 text-right">MRP</th>
-            <th class="px-3 py-2 text-left whitespace-normal">Purchase Date</th>
-            <th class="px-3 py-2 text-right whitespace-normal min-w-[7rem]">Stock Value at Landing Cost</th>
+            <th class="px-2 py-2 text-left whitespace-normal">Article Code</th>
+            <th class="px-2 py-2 text-left">Article Name</th>
+            <th class="px-2 py-2 text-left">Barcode</th>
+            <th class="px-2 py-2 text-left">SKU</th>
+            <th class="px-2 py-2 text-left">Category</th>
+            <th class="px-2 py-2 text-left">Size</th>
+            <th class="px-2 py-2 text-left">Colour</th>
+            <th class="px-2 py-2 text-right">Qty</th>
+            <th class="px-2 py-2 text-right whitespace-normal">Cost Price</th>
+            <th class="px-2 py-2 text-right whitespace-normal">Landing Cost</th>
+            <th class="px-2 py-2 text-right whitespace-normal">Selling Price</th>
+            <th class="px-2 py-2 text-right">MRP</th>
+            <th class="px-2 py-2 text-left whitespace-normal">Purchase Date</th>
+            <th class="px-2 py-2 text-right whitespace-normal min-w-[6rem]">Stock Value at Landing Cost</th>
           </tr>
         </thead>
-        <tbody class="font-mono text-on-surface">
+        <tbody class="tabular-nums text-on-surface">
           @for (r of stockRows(); track r.variantId) {
             <tr class="border-t border-outline-variant/10">
-              <td class="px-3 py-1.5">{{ r.articleCode }}</td>
-              <td class="px-3 py-1.5 font-sans">{{ r.name }}</td>
-              <td class="px-3 py-1.5 font-sans">{{ r.category }}</td>
-              <td class="px-3 py-1.5">{{ r.size }}</td>
-              <td class="px-3 py-1.5 font-sans">{{ r.color }}</td>
-              <td class="px-3 py-1.5 text-right">{{ r.qty }}</td>
-              <td class="px-3 py-1.5 text-right">@if (r.costPrice != null) { {{ r.costPrice | inr }} }</td>
-              <td class="px-3 py-1.5 text-right">@if (r.landingCost != null) { {{ r.landingCost | inr }} }</td>
-              <td class="px-3 py-1.5 text-right">@if (r.sellingPrice != null) { {{ r.sellingPrice | inr }} }</td>
-              <td class="px-3 py-1.5 text-right">@if (r.mrp != null) { {{ r.mrp | inr }} }</td>
-              <td class="px-3 py-1.5">{{ r.purchaseDate | ddmmyyyy }}</td>
-              <td class="px-3 py-1.5 text-right">@if (r.stockValue != null) { {{ r.stockValue | inr }} }</td>
+              <td class="px-2 py-1.5">{{ r.articleCode }}</td>
+              <td class="px-2 py-1.5 font-sans whitespace-normal min-w-[8rem] max-w-[14rem]">{{ r.name }}</td>
+              <td class="px-2 py-1.5">{{ r.barcode }}</td>
+              <td class="px-2 py-1.5 whitespace-normal min-w-[5rem] max-w-[7.5rem]">{{ r.sku }}</td>
+              <td class="px-2 py-1.5 font-sans whitespace-normal max-w-[6rem]">{{ r.category }}</td>
+              <td class="px-2 py-1.5">{{ r.size }}</td>
+              <td class="px-2 py-1.5 font-sans whitespace-normal max-w-[6rem]">{{ r.color }}</td>
+              <td class="px-2 py-1.5 text-right">{{ r.qty }}</td>
+              <td class="px-2 py-1.5 text-right">@if (r.costPrice != null) { {{ r.costPrice | inr }} }</td>
+              <td class="px-2 py-1.5 text-right">@if (r.landingCost != null) { {{ r.landingCost | inr }} }</td>
+              <td class="px-2 py-1.5 text-right">@if (r.sellingPrice != null) { {{ r.sellingPrice | inr }} }</td>
+              <td class="px-2 py-1.5 text-right">@if (r.mrp != null) { {{ r.mrp | inr }} }</td>
+              <td class="px-2 py-1.5">{{ r.purchaseDate | ddmmyyyy }}</td>
+              <td class="px-2 py-1.5 text-right">@if (r.stockValue != null) { {{ r.stockValue | inr }} }</td>
             </tr>
           } @empty {
-            <tr><td colspan="12" class="px-3 py-8 text-center text-on-surface-variant/60 font-sans">No stock matches these filters.</td></tr>
+            <tr><td colspan="14" class="px-3 py-8 text-center text-on-surface-variant/60 font-sans">No stock matches these filters.</td></tr>
           }
         </tbody>
       </table>
@@ -204,34 +208,38 @@
       <table class="w-full text-xs whitespace-nowrap">
         <thead class="text-[10px] uppercase tracking-wider text-on-surface-variant align-bottom [&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-surface-container-high">
           <tr>
-            <th class="px-3 py-2 text-left whitespace-normal">Article Code</th>
-            <th class="px-3 py-2 text-left">Article Name</th>
-            <th class="px-3 py-2 text-left">Category</th>
-            <th class="px-3 py-2 text-left">Size</th>
-            <th class="px-3 py-2 text-left">Colour</th>
-            <th class="px-3 py-2 text-right">Qty</th>
-            <th class="px-3 py-2 text-left whitespace-normal">Last Sale Date</th>
-            <th class="px-3 py-2 text-right">Age (days)</th>
-            <th class="px-3 py-2 text-left">Bucket</th>
-            <th class="px-3 py-2 text-right whitespace-normal min-w-[7rem]">Stock Value at Landing Cost</th>
+            <th class="px-2 py-2 text-left whitespace-normal">Article Code</th>
+            <th class="px-2 py-2 text-left">Article Name</th>
+            <th class="px-2 py-2 text-left">Barcode</th>
+            <th class="px-2 py-2 text-left">SKU</th>
+            <th class="px-2 py-2 text-left">Category</th>
+            <th class="px-2 py-2 text-left">Size</th>
+            <th class="px-2 py-2 text-left">Colour</th>
+            <th class="px-2 py-2 text-right">Qty</th>
+            <th class="px-2 py-2 text-left whitespace-normal">Last Sale Date</th>
+            <th class="px-2 py-2 text-right">Age (days)</th>
+            <th class="px-2 py-2 text-left">Bucket</th>
+            <th class="px-2 py-2 text-right whitespace-normal min-w-[6rem]">Stock Value at Landing Cost</th>
           </tr>
         </thead>
-        <tbody class="font-mono text-on-surface">
+        <tbody class="tabular-nums text-on-surface">
           @for (r of detailRows(); track r.variantId) {
             <tr class="border-t border-outline-variant/10">
-              <td class="px-3 py-1.5">{{ r.articleCode }}</td>
-              <td class="px-3 py-1.5 font-sans">{{ r.name }}</td>
-              <td class="px-3 py-1.5 font-sans">{{ r.category }}</td>
-              <td class="px-3 py-1.5">{{ r.size }}</td>
-              <td class="px-3 py-1.5 font-sans">{{ r.color }}</td>
-              <td class="px-3 py-1.5 text-right">{{ r.qty }}</td>
-              <td class="px-3 py-1.5">@if (r.lastSaleDate) { {{ r.lastSaleDate | ddmmyyyy }} } @else { <span class="font-sans text-on-surface-variant/70">Never sold</span> }</td>
-              <td class="px-3 py-1.5 text-right">{{ r.ageDays }}</td>
-              <td class="px-3 py-1.5" [class.text-rose-300]="r.bucket === dead">{{ r.bucket }}</td>
-              <td class="px-3 py-1.5 text-right">@if (r.stockValue != null) { {{ r.stockValue | inr }} }</td>
+              <td class="px-2 py-1.5">{{ r.articleCode }}</td>
+              <td class="px-2 py-1.5 font-sans whitespace-normal min-w-[8rem] max-w-[14rem]">{{ r.name }}</td>
+              <td class="px-2 py-1.5">{{ r.barcode }}</td>
+              <td class="px-2 py-1.5 whitespace-normal min-w-[5rem] max-w-[7.5rem]">{{ r.sku }}</td>
+              <td class="px-2 py-1.5 font-sans whitespace-normal max-w-[6rem]">{{ r.category }}</td>
+              <td class="px-2 py-1.5">{{ r.size }}</td>
+              <td class="px-2 py-1.5 font-sans whitespace-normal max-w-[6rem]">{{ r.color }}</td>
+              <td class="px-2 py-1.5 text-right">{{ r.qty }}</td>
+              <td class="px-2 py-1.5">@if (r.lastSaleDate) { {{ r.lastSaleDate | ddmmyyyy }} } @else { <span class="font-sans text-on-surface-variant/70">Never sold</span> }</td>
+              <td class="px-2 py-1.5 text-right">{{ r.ageDays }}</td>
+              <td class="px-2 py-1.5" [class.text-rose-300]="r.bucket === dead">{{ r.bucket }}</td>
+              <td class="px-2 py-1.5 text-right">@if (r.stockValue != null) { {{ r.stockValue | inr }} }</td>
             </tr>
           } @empty {
-            <tr><td colspan="10" class="px-3 py-8 text-center text-on-surface-variant/60 font-sans">No stock in this group.</td></tr>
+            <tr><td colspan="12" class="px-3 py-8 text-center text-on-surface-variant/60 font-sans">No stock in this group.</td></tr>
           }
         </tbody>
       </table>
