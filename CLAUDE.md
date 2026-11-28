@@ -279,6 +279,11 @@ rewrite past margins.
 `new Date(y, m, d)`: that is the host's timezone, right on the UTC prod box and
 a day off anywhere else. Use `dateOnly(ymd)` from `utils/ist.ts`.
 
+A shift left open from an ended trading day is STALE (`isStaleShift`) and
+must never decide "today": two staff shifts opened 04-08-2026 and never closed
+held the dashboard on that day for months (KAN-9). Pick open shifts through
+`liveShiftsForBranch`, not a bare `posSession.findFirst({ status: 'open' })`.
+
 ### 7d. The business dashboard computes live, never from a summary table
 The client's dashboard spec (v4.5, zones A to K) asks for a delta-updated
 summary table; it was deliberately NOT built. `GET /api/v1/dashboard` aggregates
@@ -286,6 +291,9 @@ the sales tables per trading day with indexed queries (about 100 ms on a year
 of data), so no write path can ever leave it stale. Definitions live in
 `modules/dashboard/metrics.ts`: a return reduces the day it happens, a POS
 exchange is one bill worth the difference, margin divides by COSTED sales.
+Reports that total sales (`/reports/sales`, `/reports/daily-summary`) call
+the same `periodTotals`, and the P&L leaves uncosted lines out of profit, so
+no screen can disagree with the dashboard about what was sold (KAN-9).
 Role access (§11A) is `shared/src/dashboard-access.ts` and is applied on the
 SERVER: a box a role may not see is left out of the payload.
 
