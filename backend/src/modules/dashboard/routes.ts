@@ -14,6 +14,7 @@ import { getSetting, setSetting } from '../settings/service';
 import { AlertSettings, DEFAULT_ALERT_SETTINGS } from './alerts';
 import prisma from '../../config/database';
 import { recordAudit } from '../../services/audit';
+import { liveShiftsForBranch } from '../../utils/business-date';
 
 const router = Router();
 router.use(authenticate);
@@ -221,10 +222,7 @@ router.post('/actions/expense', validate(expenseSchema), async (req: AuthRequest
       req.user!.branchId,
       req.user!.userId
     );
-    const open = await prisma.posSession.findFirst({
-      where: { branchId: req.user!.branchId, status: 'open' },
-      select: { id: true },
-    });
+    const [open] = await liveShiftsForBranch(prisma, req.user!.branchId);
     const paid = await payableService.pay(
       created.id,
       // Cash handed out of the till belongs to the open shift's drawer count.
