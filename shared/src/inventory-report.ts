@@ -39,6 +39,9 @@ export interface StockRow {
   category: string;
   size: string;
   color: string;
+  /** What is printed on the tag, for checking the shelf against the system. */
+  barcode: string;
+  sku: string;
   qty: number;
   costPrice: number | null;
   landingCost: number | null;

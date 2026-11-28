@@ -10,11 +10,13 @@ import {
   bucketTotals,
   byAgeDescending,
   DEAD_STOCK_BUCKET,
+  formatDdMmYyyy,
   sizeRow,
   StockRow,
   stockTotals,
 } from '@clothing-erp/shared';
 import { ApiService } from '../../core/services/api.service';
+import { NotificationService } from '../../core/services/notification.service';
 import { PageHeaderComponent } from '../../shared/page-header/page-header.component';
 import { DdMmYyyyPipe, InrPipe } from '../dashboard/dash-ui';
 
@@ -44,6 +46,7 @@ export class InventoryReportComponent implements OnInit {
   loading = signal(true);
   forbidden = signal(false);
   failed = signal(false);
+  exporting = signal(false);
   asOf = signal<string | null>(null);
   rows = signal<StockRow[]>([]);
 
@@ -88,7 +91,10 @@ export class InventoryReportComponent implements OnInit {
     return `${f.dim === 'category' ? 'Category' : 'Size'} ${f.key} · ${age}`;
   });
 
-  constructor(private api: ApiService) {}
+  constructor(
+    private api: ApiService,
+    private notify: NotificationService
+  ) {}
 
   ngOnInit(): void {
     this.load();
@@ -107,6 +113,31 @@ export class InventoryReportComponent implements OnInit {
         this.forbidden.set(err?.status === 403);
         this.failed.set(err?.status !== 403);
         this.loading.set(false);
+      },
+    });
+  }
+
+  /**
+   * The whole stock as an Excel workbook built by the server: a summary, the
+   * current stock, the dead stock, a stock-count sheet and any rows missing
+   * landing cost, one tab each.
+   */
+  downloadExcel(): void {
+    if (this.exporting()) return;
+    this.exporting.set(true);
+    this.api.getBlob('/reports/inventory-stock', { format: 'xlsx' }).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `inventory-${formatDdMmYyyy(this.asOf() ?? '')}.xlsx`;
+        a.click();
+        URL.revokeObjectURL(url);
+        this.exporting.set(false);
+      },
+      error: () => {
+        this.notify.error('Could not download the Excel file. Please try again.');
+        this.exporting.set(false);
       },
     });
   }

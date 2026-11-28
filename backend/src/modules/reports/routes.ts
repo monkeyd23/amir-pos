@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authenticate, authorize, AuthRequest } from '../../middleware/auth';
 import { stockReport } from './inventory-stock';
+import { inventoryFilename, inventoryWorkbook } from './inventory-export';
 import { validate } from '../../middleware/validate';
 import { reportController } from './controller';
 import {
@@ -27,7 +28,13 @@ router.get('/sales', validate(salesReportSchema), (req, res, next) =>
 // Owner and Manager only (CLAUDE.md §3b).
 router.get('/inventory-stock', authorize('owner', 'manager'), async (req: AuthRequest, res, next) => {
   try {
-    res.json({ success: true, data: await stockReport(req.user!.branchId) });
+    const report = await stockReport(req.user!.branchId);
+    if (req.query.format === 'xlsx') {
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', `attachment; filename="${inventoryFilename(report.asOf)}"`);
+      return res.send(inventoryWorkbook(report));
+    }
+    res.json({ success: true, data: report });
   } catch (e) {
     next(e);
   }

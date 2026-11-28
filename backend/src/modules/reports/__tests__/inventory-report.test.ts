@@ -11,7 +11,7 @@ import {
 } from '@clothing-erp/shared';
 
 const row = (over: Partial<StockRow>): StockRow => ({
-  variantId: 1, articleCode: '001', name: 'Kurti', category: 'Kurtis', size: '30', color: 'Black', qty: 1,
+  variantId: 1, articleCode: '001', name: 'Kurti', category: 'Kurtis', size: '30', color: 'Black', barcode: '100000001', sku: 'K-30-BLA', qty: 1,
   costPrice: 400, landingCost: 435, sellingPrice: 800, mrp: 890, purchaseDate: '2026-11-01', lastSaleDate: null,
   ageDays: 10, bucket: '0-30', stockValue: 435, ...over,
 });
