@@ -38,6 +38,15 @@ export class ApiService {
     return this.http.get<T>(`${this.baseUrl}${path}`, { params: httpParams }).pipe(retryOnTransient());
   }
 
+  /** A file the server builds (an Excel export, say), as a Blob. */
+  getBlob(path: string, params?: Record<string, string | number | boolean>): Observable<Blob> {
+    let httpParams = new HttpParams();
+    Object.entries(params ?? {}).forEach(([key, value]) => {
+      if (value !== undefined && value !== null) httpParams = httpParams.set(key, String(value));
+    });
+    return this.http.get(`${this.baseUrl}${path}`, { params: httpParams, responseType: 'blob' }).pipe(retryOnTransient());
+  }
+
   post<T>(path: string, body: unknown = {}): Observable<T> {
     return this.http.post<T>(`${this.baseUrl}${path}`, body).pipe(retryOnTransient());
   }

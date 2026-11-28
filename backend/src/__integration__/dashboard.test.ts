@@ -282,4 +282,36 @@ describeDb('dashboard numbers', () => {
     expect(pnl.totals.uncostedLines).toBe(d.profit.uncostedLines);
     expect(pnl.totals.uncostedLines).toBe(1);
   });
+
+  it('puts the customer and every payment part on each P&L bill (KAN-10)', async () => {
+    const ctx = await setup();
+    const customer = await prisma.customer.create({
+      data: { firstName: 'Zakiya', lastName: 'Shaikh', phone: `09${String(ctx.f.branchId).padStart(8, '0')}` },
+    });
+    const split = await bill(ctx, [ctx.main.barcode], [{ method: 'cash', amount: 450 }, { method: 'upi', amount: 1000 }], {
+      customerId: customer.id,
+    });
+    const walkIn = await bill(ctx, [ctx.v2.barcode], [{ method: 'upi', amount: 1000 }]);
+    const line = await prisma.saleItem.findFirstOrThrow({ where: { saleId: walkIn.id } });
+    await salesService.processReturn(
+      walkIn.id,
+      { items: [{ saleItemId: line.id, quantity: 1, condition: 'resellable' }], reasonCode: 'size_issue', refundMode: 'cash' },
+      ctx.f.userId,
+      ctx.f.branchId,
+      'cashier'
+    );
+
+    const pnl = await reportService.getPnlReport({ startDate: TODAY, endDate: TODAY, branchId: String(ctx.f.branchId) });
+    const rowsOf = (billNo: string) => pnl.rows.filter((r) => r.billNo === billNo);
+
+    expect(rowsOf(split.saleNumber)[0]).toMatchObject({
+      customerName: 'Zakiya Shaikh',
+      customerPhone: customer.phone,
+      paymentMode: 'Cash 450 + UPI 1,000',
+    });
+    const [sold, refunded] = rowsOf(walkIn.saleNumber);
+    expect(sold).toMatchObject({ customerName: 'Walk-in', customerPhone: '', paymentMode: 'UPI', isReturn: false });
+    expect(refunded).toMatchObject({ customerName: 'Walk-in', isReturn: true });
+    expect(refunded.paymentMode).toMatch(/^Refund: /);
+  });
 });

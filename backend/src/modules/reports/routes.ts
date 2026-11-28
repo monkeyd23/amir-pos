@@ -34,7 +34,9 @@ router.get('/commissions', validate(commissionReportSchema), (req, res, next) =>
   reportController.commissionReport(req, res, next)
 );
 
-router.get('/pnl', validate(pnlReportSchema), (req, res, next) =>
+// Landing cost, profit and customers' mobile numbers: Owner and Manager only
+// (CLAUDE.md §3b, KAN-10).
+router.get('/pnl', authorize('owner', 'manager'), validate(pnlReportSchema), (req, res, next) =>
   reportController.pnlReport(req, res, next)
 );
 
