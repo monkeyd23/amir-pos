@@ -49,10 +49,6 @@ const READ_ENDPOINTS: string[] = [
   '/expenses/summary?startDate=2026-01-01&endDate=2026-12-31',
   '/payments/summary',
   '/offers/',
-  // accounting
-  '/accounting/accounts',
-  '/accounting/pnl?startDate=2026-01-01&endDate=2026-12-31',
-  '/accounting/trial-balance?asOfDate=2026-12-31',
   // reports
   '/reports/daily-summary',
   '/reports/inventory',

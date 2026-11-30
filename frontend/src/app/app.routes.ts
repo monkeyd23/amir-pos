@@ -71,11 +71,6 @@ export const routes: Routes = [
           import('./modules/expenses/expenses.routes').then((m) => m.EXPENSES_ROUTES),
       },
       {
-        path: 'accounting',
-        loadChildren: () =>
-          import('./modules/accounting/accounting.routes').then((m) => m.ACCOUNTING_ROUTES),
-      },
-      {
         path: 'reports',
         loadChildren: () =>
           import('./modules/reports/reports.routes').then((m) => m.REPORTS_ROUTES),
@@ -89,12 +84,6 @@ export const routes: Routes = [
         path: 'audit',
         loadComponent: () =>
           import('./modules/audit/audit-log.component').then((m) => m.AuditLogComponent),
-      },
-      {
-        // Dashboard §15.2 — UPI statement import and matching.
-        path: 'upi-credits',
-        loadComponent: () =>
-          import('./modules/reconciliation/upi-credits.component').then((m) => m.UpiCreditsComponent),
       },
       {
         path: 'vouchers',

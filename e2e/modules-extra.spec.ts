@@ -47,17 +47,6 @@ test.describe('Modules — structure', () => {
     await expect(page.getByRole('link', { name: 'Categories' })).toBeVisible();
   });
 
-  test('Accounting — general ledger', async ({ page }) => {
-    await page.goto('/accounting');
-    await expect(page).toHaveURL(/\/accounting/);
-    await expect(page.getByText('General Ledger').first()).toBeVisible({ timeout: 10000 });
-  });
-
-  test('Accounting — P&L statement', async ({ page }) => {
-    await page.goto('/accounting/pnl');
-    await expect(page.getByText('Profit & Loss Statement').first()).toBeVisible({ timeout: 10000 });
-  });
-
   test('Reports landing', async ({ page }) => {
     await page.goto('/reports');
     await expect(page.locator('h1').filter({ hasText: 'Reports' })).toBeVisible();

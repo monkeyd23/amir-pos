@@ -1,21 +1,18 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output, inject, signal } from '@angular/core';
 import { NgClass } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
 import { isValidPhone } from '../../shared/validation/phone';
 import { ApiService } from '../../core/services/api.service';
 import { NotificationService } from '../../core/services/notification.service';
-import { OfflineService } from '../../core/services/offline.service';
 import { DdMmYyyyPipe, InrPipe, paymentLabel, sizeLabel, timeIst } from './dash-ui';
 import { SidePanelComponent } from './side-panel.component';
 
-export type ActionKind = 'attendance' | 'expenses' | 'pending-sales' | 'upi' | 'loyalty';
+export type ActionKind = 'attendance' | 'expenses' | 'pending-sales' | 'loyalty';
 
 const TITLES: Record<ActionKind, string> = {
   attendance: 'Mark attendance',
   expenses: 'Today’s expenses',
   'pending-sales': 'Pending sales to bill',
-  upi: 'Unmatched UPI credits',
   loyalty: 'Points expiring soon',
 };
 
@@ -33,19 +30,10 @@ interface PendingSale {
   items: { id: number; quantity: number; tagPrice: string | number; variant: { barcode: string; size: string; color: string; product: { name: string } } }[];
 }
 
-interface UpiCredit {
-  id: number;
-  receivedAt: string;
-  amount: string | number;
-  reference: string;
-  payerName: string | null;
-  payerVpa: string | null;
-}
-
 /**
  * Dashboard spec §1.6: the Daily Actionable widget's quick actions, saved in
  * place through the source modules' own APIs (Attendance, Payables, Pending
- * Sales, UPI credits), never a private copy. On save the dashboard refetches
+ * Sales), never a private copy. On save the dashboard refetches
  * and the item clears.
  */
 @Component({
@@ -62,8 +50,6 @@ export class ActionPanelComponent implements OnChanges {
 
   private readonly api = inject(ApiService);
   private readonly notify = inject(NotificationService);
-  private readonly router = inject(Router);
-  private readonly offline = inject(OfflineService);
 
   readonly loading = signal(true);
   readonly busy = signal(false);
@@ -96,14 +82,6 @@ export class ActionPanelComponent implements OnChanges {
   readonly foundCustomer = signal<{ id: number; name: string } | null>(null);
   readonly lookedUp = signal(false);
   voidReason = '';
-
-  // UPI credits
-  readonly credits = signal<UpiCredit[]>([]);
-  readonly candidates = signal<{ payments: any[]; pendingSales: any[] } | null>(null);
-  readonly upiMode = signal<'match' | 'pending' | 'nonsale' | null>(null);
-  nonSaleReason = '';
-  scanCode = '';
-  readonly scanned = signal<string[]>([]);
 
   // Loyalty
   readonly loyalty = signal<{ days: number; customers: { id: number; name: string; phone: string; balance: number; expiring: number; expiresOn: string }[] } | null>(null);
@@ -148,15 +126,6 @@ export class ActionPanelComponent implements OnChanges {
         this.api.get<any>('/pending-sales').subscribe({
           next: (res) => {
             this.pending.set(res.data ?? []);
-            this.loading.set(false);
-          },
-          error: fail,
-        });
-        break;
-      case 'upi':
-        this.api.get<any>('/upi-credits', { status: 'unmatched' }).subscribe({
-          next: (res) => {
-            this.credits.set(res.data ?? []);
             this.loading.set(false);
           },
           error: fail,
@@ -331,90 +300,6 @@ export class ActionPanelComponent implements OnChanges {
       },
       error: (err) => this.failed(err, 'Could not void it'),
     });
-  }
-
-  // ─── UPI credits (match, create a pending sale, or not a sale) ───
-
-  openCredit(c: UpiCredit, mode: 'match' | 'pending' | 'nonsale'): void {
-    this.openId.set(c.id);
-    this.upiMode.set(mode);
-    this.candidates.set(null);
-    this.nonSaleReason = '';
-    this.scanned.set([]);
-    this.scanCode = '';
-    if (mode === 'match') {
-      this.api.get<any>(`/upi-credits/${c.id}/candidates`).subscribe({
-        next: (res) => this.candidates.set(res.data),
-        error: (err) => this.failed(err, 'Could not find candidates'),
-      });
-    }
-  }
-
-  matchTo(c: UpiCredit, target: { paymentId?: number; pendingSaleId?: number }): void {
-    this.busy.set(true);
-    this.api.post(`/upi-credits/${c.id}/match`, target).subscribe({
-      next: () => {
-        this.done('Matched');
-        this.openId.set(null);
-        this.load();
-      },
-      error: (err) => this.failed(err, 'Could not match it'),
-    });
-  }
-
-  addScan(): void {
-    const code = this.scanCode.trim();
-    if (!code) return;
-    this.scanned.update((l) => [...l, code]);
-    this.scanCode = '';
-  }
-
-  removeScan(i: number): void {
-    this.scanned.update((l) => l.filter((_, j) => j !== i));
-  }
-
-  /** The credit paid for pieces nobody billed: capture them as a pending sale and match it. */
-  createPendingFromCredit(c: UpiCredit): void {
-    if (!this.scanned().length) {
-      this.notify.error('Scan the pieces this payment was for');
-      return;
-    }
-    const counts = new Map<string, number>();
-    for (const code of this.scanned()) counts.set(code, (counts.get(code) ?? 0) + 1);
-    this.busy.set(true);
-    this.api
-      .post<any>('/pending-sales', {
-        items: [...counts.entries()].map(([barcode, quantity]) => ({ barcode, quantity })),
-        paymentMode: 'upi',
-        amountReceived: Number(c.amount),
-        notes: `From UPI credit ${c.reference}`,
-        clientRef: this.offline.newClientRef(),
-      })
-      .subscribe({
-        next: (res) => this.matchTo(c, { pendingSaleId: res.data.id }),
-        error: (err) => this.failed(err, 'Could not create the pending sale'),
-      });
-  }
-
-  markNonSale(c: UpiCredit): void {
-    if (this.nonSaleReason.trim().length < 3) {
-      this.notify.error('Say what this money was');
-      return;
-    }
-    this.busy.set(true);
-    this.api.post(`/upi-credits/${c.id}/non-sale`, { reason: this.nonSaleReason.trim() }).subscribe({
-      next: () => {
-        this.done('Marked as not a sale');
-        this.openId.set(null);
-        this.load();
-      },
-      error: (err) => this.failed(err, 'Could not mark it'),
-    });
-  }
-
-  goTo(path: string): void {
-    this.closed.emit();
-    this.router.navigateByUrl(path);
   }
 }
 

@@ -391,16 +391,18 @@ Always use fallback: `item.variant?.product?.name || item.productName || item.na
 | `messaging` | WhatsApp (real, Graph API) + SMS (stub, pluggable) | `/messaging/send-bill`, `/messaging/send-custom` |
 | `settings` | Global key/value settings | `commissionMode`, `messagingConfig`, etc. Label templates moved to `printing` module. |
 | `expenses` | Expense tracking | CRUD + categories |
-| `accounting` | Journal entries | Basic double-entry |
 | `reports` | Analytics + CSV export | Sales, inventory, commissions, P&L |
 | `payments` | UPI/card gateway | Webhook at `/api/v1/webhooks/payment` (raw body) |
 | `dashboard` | Business dashboard (spec v4.5) | `GET /dashboard`, `/dashboard/stream` (SSE), `/dashboard/drill/:kind`, `/dashboard/layout/:device`, `/dashboard/stock`, quick actions |
 | `pending-sales` | Sold but not yet billed (§15.5) | capture (any role, barcode only, stock off at once), `/:id/finalize` → real bill on the original day, `/:id/void` |
-| `upi-credits` | UPI statement import + matching (§15.2) | `/import` (idempotent on UTR), auto-match only when unambiguous, `/:id/match`, `/:id/non-sale` |
 | `floor-baskets` | Salesfloor scan (§7.2) | 3-digit basket per salesperson; the POS pulls it and lines carry `attribution = 'salesfloor'` |
 
+Retired in KAN-13 because the shop never used them: the accounting ledger and
+journal entries, and UPI statement import and matching (with its dashboard
+item). Their tables stay as history; the screens, routes and API are gone.
+
 ### Frontend modules (`frontend/src/app/modules/*`)
-`auth`, `dashboard` (grid layout, side panels, stock list), `sales`, `inventory`, `pos`, `customers`, `employees`, `expenses`, `accounting`, `reports`, `offers`, `settings`, `reconciliation` (UPI credits page), `mobile-pos` (Floor tab for baskets and pending sales)
+`auth`, `dashboard` (grid layout, side panels, stock list), `sales`, `inventory`, `pos`, `customers`, `employees`, `expenses`, `reports`, `offers`, `settings`, `mobile-pos` (Floor tab for baskets and pending sales)
 
 ## Key data models
 - `Sale` has `userId` (cashier). `SaleItem` has `agentId` (per-line salesman — independent of cashier).
@@ -486,4 +488,4 @@ cd frontend/android && ./gradlew installDebug
 ## Status
 Feature-complete modules: auth, branches, products, inventory (with Excel import), pos (with offers + loyalty redemption + agent tagging), sales, customers (detail page with KPIs + purchase history + loyalty timeline), employees (with commissions), offers, label printing, loyalty config, messaging config.
 
-Placeholders / incomplete: E2E tests, some reports, full accounting UI, actual SMS provider integration (Twilio/MSG91 etc. — framework exists but needs provider-specific payload formatting).
+Placeholders / incomplete: E2E tests, some reports, actual SMS provider integration (Twilio/MSG91 etc. — framework exists but needs provider-specific payload formatting).

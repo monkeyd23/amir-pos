@@ -420,9 +420,6 @@ export class DashboardComponent implements OnInit, OnDestroy {
       case 'pending_sales':
         this.action.set('pending-sales');
         break;
-      case 'upi':
-        this.action.set('upi');
-        break;
       case 'salary':
         // A full workflow: the payroll run itself, at the month that is due.
         this.router.navigate(['/employees/payroll'], { queryParams: item.month ? { month: item.month } : {} });
@@ -436,7 +433,6 @@ export class DashboardComponent implements OnInit, OnDestroy {
       expenses: 'Add · No Expense Today →',
       salary: 'Open payroll →',
       pending_sales: 'Review →',
-      upi: 'Match →',
     }[item.key];
   }
 

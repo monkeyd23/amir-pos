@@ -361,7 +361,7 @@ export class ReportService {
     };
   }
 
-  // ─── P&L Report (delegates to accounting) ──────────
+  // ─── P&L Report ──────────
 
   async getPnlReport(query: {
     startDate: string;

@@ -35,7 +35,7 @@ if already running. Postgres must be up with the dev DB seeded
 
 ## Keeping it green
 
-- `smoke-api` asserts exact `200` — date-ranged reports/accounting endpoints need their
+- `smoke-api` asserts exact `200` — date-ranged report endpoints need their
   query params (already encoded in the endpoint list). Baseline captured 2026-06-30, all green.
 - The POS checkout journey needs an **open POS session** for the admin user (the seed/dev DB has one).
 

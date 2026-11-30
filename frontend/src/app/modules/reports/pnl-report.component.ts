@@ -84,8 +84,8 @@ type Preset = 'today' | 'week' | 'month' | 'quarter' | 'year' | 'custom';
 /**
  * Profit & Loss report. Defaults to today; quick presets set the range to the
  * current week / month / quarter / year (to-date), and a custom start/end range
- * is always available. Figures come from the accounting P&L endpoint (posted
- * journal entries) for the selected period.
+ * is always available. Figures come from `/reports/pnl`, a line-item profit
+ * register built from the sales tables for the selected period.
  */
 @Component({
   selector: 'app-pnl-report',

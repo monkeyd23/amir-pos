@@ -21,7 +21,6 @@ test.describe('Navigation smoke — every authed route renders', () => {
     'vendors',
     'employees',
     'expenses',
-    'accounting',
     'reports',
     'settings',
     'audit',

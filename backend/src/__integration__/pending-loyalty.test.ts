@@ -1,16 +1,12 @@
 /**
- * Pending sales (§15.5), UPI credit matching (§15.2) and loyalty expiry
+ * Pending sales (§15.5) and loyalty expiry
  * (§8 #3), against a real database.
  */
 import { describeDb, makeFixture, prisma } from './helpers';
 import { pendingSaleService } from '../modules/pending-sales/service';
-import { upiCreditService } from '../modules/upi-credits/service';
-import { posService } from '../modules/pos/service';
 import { expireDuePoints, expiringSoon } from '../modules/loyalty/expiry';
-import { dateOnly, istToday } from '../utils/ist';
 import { tradingDayAt } from '../utils/business-date';
 
-const TODAY = istToday();
 const stock = async (variantId: number, branchId: number) =>
   (await prisma.inventory.findUniqueOrThrow({ where: { variantId_branchId: { variantId, branchId } } })).quantity;
 
@@ -86,35 +82,6 @@ describeDb('pending sales', () => {
     await expect(
       pendingSaleService.capture({ items: [{ barcode: 'red kurti', quantity: 1 }], paymentMode: 'cash', amountReceived: 500 }, f.userId, f.branchId)
     ).rejects.toThrow(/Not found/);
-  });
-});
-
-describeDb('UPI credits', () => {
-  it('imports once, auto-matches the unambiguous credit and leaves the rest', async () => {
-    const { f, owner, barcode } = await setup(10);
-    await prisma.posSession.create({
-      data: { userId: f.userId, branchId: f.branchId, openingAmount: 0, status: 'open', businessDate: dateOnly(TODAY) },
-    });
-    const { sale } = await posService.checkout(
-      { items: [{ barcode, quantity: 1 }], payments: [{ method: 'upi', amount: 1450 }], clientRef: `upi-${f.branchId}` },
-      f.userId,
-      f.branchId
-    );
-    const at = sale.createdAt.toISOString();
-    const rows = [
-      { receivedAt: at, amount: 1450, reference: `UTR${f.branchId}A1` },
-      { receivedAt: at, amount: 999, reference: `UTR${f.branchId}B2` },
-    ];
-
-    const first = await upiCreditService.import(rows, 'import', owner.id, f.branchId);
-    expect(first).toEqual({ added: 2, skipped: 0, autoMatched: 1 });
-    const again = await upiCreditService.import(rows, 'import', owner.id, f.branchId);
-    expect(again).toMatchObject({ added: 0, skipped: 2 });
-
-    const open = await upiCreditService.list(f.branchId, 'unmatched');
-    expect(open.map((c) => Number(c.amount))).toEqual([999]);
-    await upiCreditService.markNonSale(open[0].id, 'Owner topped up the account', owner.id, f.branchId);
-    expect(await upiCreditService.list(f.branchId, 'unmatched')).toEqual([]);
   });
 });
 
