@@ -5,15 +5,10 @@ import { employeeController } from './controller';
 import {
   createEmployeeSchema,
   updateEmployeeSchema,
-  upsertAttendanceSchema,
-  bulkAttendanceSchema,
-  listAttendanceSchema,
-  attendanceSummarySchema,
-  payrollListSchema,
-  payrollDetailSchema,
-  finalisePayrollSchema,
-  payPayrollSchema,
-  reopenPayrollSchema,
+  salaryMonthSchema,
+  createAdjustmentSchema,
+  updateAdjustmentSchema,
+  deleteAdjustmentSchema,
   listCommissionsSchema,
   calculateCommissionsSchema,
   payCommissionSchema,
@@ -28,50 +23,24 @@ router.use(authenticate);
 router.get('/', (req, res, next) => employeeController.list(req, res, next));
 router.post('/', authorize('owner', 'manager'), validate(createEmployeeSchema), (req, res, next) => employeeController.create(req, res, next));
 
-// ─── Attendance (§3.2) ───────────────────────────────
-// Attendance and payroll are owner/manager only — a cashier must never be able
-// to mark their own day or anyone else's.
+// ─── Salary and adjustments (KAN-12) ─────────────────
+// Payroll runs and attendance are gone. What an employee is paid, and the
+// occasional dated addition or deduction, are owner/manager only.
 
-router.put('/attendance', authorize('owner', 'manager'), validate(upsertAttendanceSchema), (req, res, next) =>
-  employeeController.upsertAttendance(req, res, next)
+router.get('/:id/salary', authorize('owner', 'manager'), validate(salaryMonthSchema), (req, res, next) =>
+  employeeController.getSalaryMonth(req, res, next)
 );
 
-router.post('/attendance/bulk', authorize('owner', 'manager'), validate(bulkAttendanceSchema), (req, res, next) =>
-  employeeController.bulkAttendance(req, res, next)
+router.post('/:id/salary/adjustments', authorize('owner', 'manager'), validate(createAdjustmentSchema), (req, res, next) =>
+  employeeController.createAdjustment(req, res, next)
 );
 
-// STATIC before parameterised: /attendance/summary must not be eaten by a :param route.
-router.get('/attendance/summary', authorize('owner', 'manager'), validate(attendanceSummarySchema), (req, res, next) =>
-  employeeController.getAttendanceSummary(req, res, next)
+router.put('/:id/salary/adjustments/:adjustmentId', authorize('owner', 'manager'), validate(updateAdjustmentSchema), (req, res, next) =>
+  employeeController.updateAdjustment(req, res, next)
 );
 
-router.get('/attendance', authorize('owner', 'manager'), validate(listAttendanceSchema), (req, res, next) =>
-  employeeController.listAttendance(req, res, next)
-);
-
-// ─── Payroll (§3.3) ──────────────────────────────────
-// The month list is registered before /payroll/:userId/:month so "payroll" with
-// a query string can never be read as a userId.
-
-router.get('/payroll', authorize('owner', 'manager'), validate(payrollListSchema), (req, res, next) =>
-  employeeController.getPayroll(req, res, next)
-);
-
-router.post('/payroll/:userId/:month/finalise', authorize('owner', 'manager'), validate(finalisePayrollSchema), (req, res, next) =>
-  employeeController.finalisePayroll(req, res, next)
-);
-
-router.post('/payroll/:userId/:month/pay', authorize('owner', 'manager'), validate(payPayrollSchema), (req, res, next) =>
-  employeeController.payPayroll(req, res, next)
-);
-
-// Reopening a closed month is an owner-only correction.
-router.post('/payroll/:userId/:month/reopen', authorize('owner'), validate(reopenPayrollSchema), (req, res, next) =>
-  employeeController.reopenPayroll(req, res, next)
-);
-
-router.get('/payroll/:userId/:month', authorize('owner', 'manager'), validate(payrollDetailSchema), (req, res, next) =>
-  employeeController.getPayrollDetail(req, res, next)
+router.delete('/:id/salary/adjustments/:adjustmentId', authorize('owner', 'manager'), validate(deleteAdjustmentSchema), (req, res, next) =>
+  employeeController.deleteAdjustment(req, res, next)
 );
 
 // ─── Commissions ─────────────────────────────────────
@@ -101,7 +70,7 @@ router.put('/commissions/:id/pay', authorize('owner', 'manager'), validate(payCo
   employeeController.payCommission(req, res, next)
 );
 
-// Employee update stays LAST: '/:id' would otherwise swallow '/attendance' etc.
+// Employee update stays LAST: '/:id' would otherwise swallow '/commissions' etc.
 router.put('/:id', authorize('owner', 'manager'), validate(updateEmployeeSchema), (req, res, next) => employeeController.update(req, res, next));
 
 export default router;

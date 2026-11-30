@@ -9,51 +9,6 @@
     <p class="rounded-lg bg-rose-500/10 px-4 py-3 text-rose-200 ring-1 ring-rose-400/25">{{ error() }}</p>
   } @else {
     @switch (kind) {
-      <!-- ─── Attendance ─────────────────────────────────────────── -->
-      @case ('attendance') {
-        <p class="mb-3 text-[13px] text-on-surface-variant">
-          {{ attendanceDate() | ddmmyyyy }} · saved to the Attendance register, which payroll reads.
-        </p>
-        @if (unmarkedCount() > 0) {
-          <div class="mb-3 flex flex-wrap items-center gap-2 text-[13px]">
-            <span class="text-on-surface-variant">Mark the rest:</span>
-            <button type="button" class="rounded-md px-2.5 py-1 font-semibold text-emerald-300 ring-1 ring-emerald-400/30 hover:bg-emerald-500/10" (click)="markRest('present')">All present</button>
-          </div>
-        }
-        <ul class="space-y-3">
-          @for (s of staff(); track s.userId) {
-            <li class="rounded-xl bg-surface-container-high/50 p-3">
-              <p class="flex items-baseline justify-between gap-2">
-                <span class="font-semibold">{{ s.name }}</span>
-                <span class="text-[11px] capitalize text-on-surface-variant">{{ s.role }}</span>
-              </p>
-              <div class="mt-2 flex flex-wrap gap-1.5" role="radiogroup" [attr.aria-label]="'Attendance for ' + s.name">
-                @for (st of statuses; track st.id) {
-                  <button
-                    type="button"
-                    role="radio"
-                    [attr.aria-checked]="s.status === st.id"
-                    class="rounded-lg px-2.5 py-1.5 text-[12px] font-semibold ring-1 transition-colors"
-                    [ngClass]="s.status === st.id ? 'bg-primary-container text-on-primary-container ring-primary/40' : 'text-on-surface-variant ring-outline-variant/25 hover:text-on-surface'"
-                    (click)="setStatus(s.userId, st.id)"
-                  >
-                    {{ st.label }}
-                  </button>
-                }
-              </div>
-            </li>
-          }
-        </ul>
-        <button
-          type="button"
-          class="mt-5 w-full rounded-lg bg-primary-container py-2.5 text-sm font-semibold text-on-primary-container disabled:opacity-50"
-          [disabled]="busy()"
-          (click)="saveAttendance()"
-        >
-          Save attendance @if (unmarkedCount() > 0) { ({{ unmarkedCount() }} still unmarked) }
-        </button>
-      }
-
       <!-- ─── Expenses ───────────────────────────────────────────── -->
       @case ('expenses') {
         <form class="space-y-3" (ngSubmit)="addExpense()">

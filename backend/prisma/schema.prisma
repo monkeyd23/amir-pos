@@ -48,6 +48,8 @@ model Branch {
   attendance          Attendance[]
   salaryPeriods       SalaryPeriod[]
   payables            Payable[]
+  recurringExpenses   RecurringExpense[]
+  cashPositions       CashPosition[]
   upiPaymentIntents   UpiPaymentIntent[]
   printerProfiles     PrinterProfile[]
   auditLogs           AuditLog[]
@@ -171,6 +173,9 @@ model User {
   // days-in-month, so February doesn't change what an absence costs (§3.1).
   perDayRate          Decimal?    @db.Decimal(10, 2)
   weeklyOffDay        Int? // 0 = Sunday … 6 = Saturday
+  // KAN-12: last working day (inclusive). Salary commitments stop after it;
+  // the employee record and everything it earned stay.
+  leavingDate         DateTime?   @db.Date
   isActive            Boolean     @default(true)
   createdAt           DateTime    @default(now())
   updatedAt           DateTime    @updatedAt
@@ -209,6 +214,8 @@ model User {
   upiCreditsResolved    UpiCredit[]          @relation("UpiCreditResolver")
   upiCreditsCreated     UpiCredit[]          @relation("UpiCreditCreator")
   floorBaskets          FloorBasket[]        @relation("FloorBasketSalesperson")
+  salaryRevisions       SalaryRevision[]
+  salaryAdjustments     SalaryAdjustment[]
 
   @@map("users")
 }
@@ -1209,28 +1216,82 @@ model Expense {
 }
 
 model ExpenseCategory {
-  id            Int      @id @default(autoincrement())
-  name          String   @unique
-  accountId     Int?
-  isActive      Boolean  @default(true)
-  // ─── Recurring master (spec §4.1) ───
-  // isRecurring + defaultAmount + dueDay drive POST /payables/ensure-month,
-  // which materialises one pending payable per category per month.
-  isRecurring   Boolean  @default(false)
-  defaultAmount Decimal? @db.Decimal(12, 2)
-  dueDay        Int? // 1–31, day of month
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  accountId Int?
+  isActive  Boolean  @default(true)
   // System categories (Salaries) are fed by the payroll module and refuse
   // manual entry in the expense UI — that is what makes "no duplicate salary
   // entry" enforceable rather than merely intended (spec §4.1).
-  isSystem      Boolean  @default(false)
-  sortOrder     Int      @default(0)
-  createdAt     DateTime @default(now())
+  isSystem  Boolean  @default(false)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
 
-  account  Account?  @relation(fields: [accountId], references: [id])
-  expenses Expense[]
-  payables Payable[]
+  account           Account?           @relation(fields: [accountId], references: [id])
+  expenses          Expense[]
+  payables          Payable[]
+  recurringExpenses RecurringExpense[]
 
   @@map("expense_categories")
+}
+
+// ─── Recurring expenses (KAN-12) ─────────────────────
+// A monthly commitment configured once: rent, software, utilities. It is NOT a
+// payment. Each month it is materialised as one pending Payable (keyed
+// `recurring-expense:{id}:{month}`), and only a PayablePayment against that
+// row says money actually left. The amount lives in revisions so a change
+// applies from its effective month on and never rewrites an earlier month.
+model RecurringExpense {
+  id          Int      @id @default(autoincrement())
+  branchId    Int
+  categoryId  Int?
+  title       String
+  description String?
+  dueDay      Int? // 1 to 31, clamped into short months
+  startMonth  String // "2026-08", the first month it applies to
+  endMonth    String? // last month it applies to; NULL = until stopped
+  createdBy   Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  branch    Branch                     @relation(fields: [branchId], references: [id])
+  category  ExpenseCategory?           @relation(fields: [categoryId], references: [id])
+  revisions RecurringExpenseRevision[]
+
+  @@index([branchId])
+  @@map("recurring_expenses")
+}
+
+model RecurringExpenseRevision {
+  id                 Int      @id @default(autoincrement())
+  recurringExpenseId Int
+  effectiveMonth     String // applies to this month and every later one, until the next revision
+  amount             Decimal  @db.Decimal(12, 2)
+  createdBy          Int
+  createdAt          DateTime @default(now())
+
+  recurringExpense RecurringExpense @relation(fields: [recurringExpenseId], references: [id], onDelete: Cascade)
+
+  @@unique([recurringExpenseId, effectiveMonth])
+  @@map("recurring_expense_revisions")
+}
+
+// ─── Cash position (KAN-12) ──────────────────────────
+// Balances the owner types in. Every update is a new row, so the history of
+// what was declared and when is kept; the newest row is the current position.
+model CashPosition {
+  id         Int      @id @default(autoincrement())
+  branchId   Int
+  cashInHand Decimal  @db.Decimal(12, 2)
+  cashInBank Decimal  @db.Decimal(12, 2)
+  note       String?
+  createdBy  Int
+  createdAt  DateTime @default(now())
+
+  branch Branch @relation(fields: [branchId], references: [id])
+
+  @@index([branchId, createdAt])
+  @@map("cash_positions")
 }
 
 // ─── Employee Management ─────────────────────────────
@@ -1271,7 +1332,66 @@ model Attendance {
   @@map("attendance")
 }
 
-// ─── Payroll ─────────────────────────────────────────
+// ─── Salary (KAN-12) ─────────────────────────────────
+// What an employee is paid, by month. A revision applies from its effective
+// month until the next one, so a pay rise moves future commitments and leaves
+// earlier months as they were. User.salaryType / monthlySalary / perDayRate
+// mirror the revision in force for the current month, for display.
+model SalaryRevision {
+  id             Int        @id @default(autoincrement())
+  userId         Int
+  effectiveMonth String // "2026-12"
+  salaryType     SalaryType
+  monthlySalary  Decimal?   @db.Decimal(10, 2) // fixed_monthly
+  perDayRate     Decimal?   @db.Decimal(10, 2) // daily_wage (and the suggested cost of a missed day)
+  createdBy      Int?
+  createdAt      DateTime   @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([userId, effectiveMonth])
+  @@map("salary_revisions")
+}
+
+enum SalaryAdjustmentKind {
+  addition
+  deduction
+}
+
+// Labels live in shared/src/salary.ts. Paid leave is recorded for the record
+// and costs nothing unless the owner types an amount.
+enum SalaryAdjustmentReason {
+  absent
+  paid_leave
+  unpaid_leave
+  late_coming
+  penalty
+  benefit
+  incentive
+  other
+}
+
+// A manual, dated change to one month's pay. Never overwrites the configured
+// salary: net payable = commitment + additions − deductions.
+model SalaryAdjustment {
+  id        Int                    @id @default(autoincrement())
+  userId    Int
+  date      DateTime               @db.Date
+  kind      SalaryAdjustmentKind
+  reason    SalaryAdjustmentReason
+  amount    Decimal                @db.Decimal(10, 2)
+  remarks   String?
+  createdBy Int
+  createdAt DateTime               @default(now())
+  updatedAt DateTime               @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, date])
+  @@map("salary_adjustments")
+}
+
+// ─── Payroll (retired by KAN-12, kept as history) ────
 enum SalaryType {
   fixed_monthly
   daily_wage
@@ -1589,27 +1709,27 @@ model HistoricalBillItem {
 // The ERP had no image concept at all. `url` is the absolute public address the
 // storefront and the ERP load the picture from, never a data URI.
 model ProductImage {
-  id        Int      @id @default(autoincrement())
-  productId Int
+  id         Int      @id @default(autoincrement())
+  productId  Int
   // Optional narrowing: an image that shows one specific colour/size variant.
-  variantId Int?
+  variantId  Int?
   // The colour this photo shows, matching `ProductVariant.color`. A colour is
   // shared by every size, so photos are tagged by colour rather than by
   // variant. NULL means the photo suits every colour (a size chart, a detail).
   // The website shows the chosen colour's photos.
-  color     String?
-  url       String   @db.Text
+  color      String?
+  url        String   @db.Text
   // Where the file lives in our own media store (products/<id>/<uuid>.webp).
   // NULL for an image that points at someone else's URL. Kept separately from
   // `url` so moving the store (local disk today, object storage later) is a
   // copy plus a url rewrite, keyed on this.
   storageKey String?
-  alt       String?
-  width     Int?
-  height    Int?
-  sortOrder Int      @default(0)
-  isPrimary Boolean  @default(false)
-  createdAt DateTime @default(now())
+  alt        String?
+  width      Int?
+  height     Int?
+  sortOrder  Int      @default(0)
+  isPrimary  Boolean  @default(false)
+  createdAt  DateTime @default(now())
 
   product Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
   variant ProductVariant? @relation(fields: [variantId], references: [id])

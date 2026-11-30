@@ -21,7 +21,7 @@
         </h1>
       </div>
       <p class="mt-1 text-sm text-on-surface-variant ml-9">
-        A recurring category raises one pending payable per month, automatically.
+        A label for grouping expenses. Monthly commitments are set up under Recurring expenses.
       </p>
     </div>
 
@@ -31,8 +31,8 @@
         <div>
           <p class="text-sm font-medium text-purple-200">System-managed category</p>
           <p class="mt-0.5 text-[12px] text-purple-200/80">
-            Payroll feeds this one. It can't be deleted, deactivated, or turned into an ordinary
-            category — that is what stops salaries being entered twice.
+            Each employee's salary feeds this one. It can't be deleted, deactivated or entered by
+            hand: that is what stops salaries being entered twice.
           </p>
         </div>
       </div>
@@ -51,54 +51,6 @@
             placeholder="Rent, Electricity, Internet…"
           />
         </div>
-
-        <!-- Recurring toggle -->
-        <label class="flex items-start gap-3 p-4 rounded-xl bg-surface-container-lowest border border-outline-variant/10 cursor-pointer">
-          <input
-            type="checkbox"
-            formControlName="isRecurring"
-            class="mt-0.5 w-4 h-4 accent-primary cursor-pointer"
-          />
-          <span>
-            <span class="block text-sm font-medium text-on-surface">Raise this every month</span>
-            <span class="block text-[11px] text-on-surface-variant mt-0.5">
-              A pending payable appears on the expenses page at the start of each month, ready to pay.
-            </span>
-          </span>
-        </label>
-
-        @if (isRecurring) {
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div class="flex flex-col gap-2">
-              <label class="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Default amount</label>
-              <div class="relative">
-                <span class="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant text-sm font-bold">&#8377;</span>
-                <input
-                  formControlName="defaultAmount"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  class="w-full bg-surface-container-lowest border-b-2 border-outline-variant/20 focus:border-primary-container text-on-surface pl-8 pr-4 py-3 rounded-lg transition-all outline-none placeholder:text-outline/50 text-sm tabular-nums"
-                  placeholder="0.00"
-                />
-              </div>
-              <p class="text-[11px] text-on-surface-variant/60">Editable on the month page whenever the bill differs.</p>
-            </div>
-            <div class="flex flex-col gap-2">
-              <label class="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Due day</label>
-              <select
-                formControlName="dueDay"
-                class="w-full bg-surface-container-lowest border-b-2 border-outline-variant/20 focus:border-primary-container text-on-surface px-4 py-3 rounded-lg transition-all outline-none text-sm appearance-none cursor-pointer"
-              >
-                <option [ngValue]="null">Select a day…</option>
-                @for (d of dueDays; track d) {
-                  <option [ngValue]="d">{{ ordinal(d) }} of the month</option>
-                }
-              </select>
-              <p class="text-[11px] text-on-surface-variant/60">Short months clamp to the last day.</p>
-            </div>
-          </div>
-        }
 
         <!-- Sort order & active -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">

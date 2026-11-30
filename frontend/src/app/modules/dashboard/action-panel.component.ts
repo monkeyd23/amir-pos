@@ -7,16 +7,13 @@ import { NotificationService } from '../../core/services/notification.service';
 import { DdMmYyyyPipe, InrPipe, paymentLabel, sizeLabel, timeIst } from './dash-ui';
 import { SidePanelComponent } from './side-panel.component';
 
-export type ActionKind = 'attendance' | 'expenses' | 'pending-sales' | 'loyalty';
+export type ActionKind = 'expenses' | 'pending-sales' | 'loyalty';
 
 const TITLES: Record<ActionKind, string> = {
-  attendance: 'Mark attendance',
   expenses: 'Today’s expenses',
   'pending-sales': 'Pending sales to bill',
   loyalty: 'Points expiring soon',
 };
-
-type AttendanceStatus = 'present' | 'half_day' | 'late' | 'absent' | 'paid_weekly_off';
 
 interface PendingSale {
   id: number;
@@ -32,8 +29,8 @@ interface PendingSale {
 
 /**
  * Dashboard spec §1.6: the Daily Actionable widget's quick actions, saved in
- * place through the source modules' own APIs (Attendance, Payables, Pending
- * Sales), never a private copy. On save the dashboard refetches
+ * place through the source modules' own APIs (Payables, Pending Sales),
+ * never a private copy. On save the dashboard refetches
  * and the item clears.
  */
 @Component({
@@ -57,17 +54,6 @@ export class ActionPanelComponent implements OnChanges {
   readonly paymentLabel = paymentLabel;
   readonly timeIst = timeIst;
   readonly sizeLabel = sizeLabel;
-
-  // Attendance
-  readonly attendanceDate = signal('');
-  readonly staff = signal<{ userId: number; name: string; role: string; status: AttendanceStatus | null }[]>([]);
-  readonly statuses: { id: AttendanceStatus; label: string }[] = [
-    { id: 'present', label: 'Present' },
-    { id: 'half_day', label: 'Half day' },
-    { id: 'late', label: 'Late' },
-    { id: 'absent', label: 'Absent' },
-    { id: 'paid_weekly_off', label: 'Weekly off' },
-  ];
 
   // Expenses
   readonly categories = signal<{ id: number; name: string }[]>([]);
@@ -102,16 +88,6 @@ export class ActionPanelComponent implements OnChanges {
       this.loading.set(false);
     };
     switch (this.kind) {
-      case 'attendance':
-        this.api.get<any>('/dashboard/drill/attendance').subscribe({
-          next: (res) => {
-            this.attendanceDate.set(res.data.date);
-            this.staff.set(res.data.staff);
-            this.loading.set(false);
-          },
-          error: fail,
-        });
-        break;
       case 'expenses':
         this.api.get<any>('/payables/categories').subscribe({
           next: (res) => {
@@ -152,35 +128,6 @@ export class ActionPanelComponent implements OnChanges {
   private failed(err: any, fallback: string): void {
     this.busy.set(false);
     this.notify.error(err?.error?.error || fallback);
-  }
-
-  // ─── Attendance (writes through POST /employees/attendance/bulk) ───
-
-  setStatus(userId: number, status: AttendanceStatus): void {
-    this.staff.update((list) => list.map((s) => (s.userId === userId ? { ...s, status } : s)));
-  }
-
-  markRest(status: AttendanceStatus): void {
-    this.staff.update((list) => list.map((s) => (s.status ? s : { ...s, status })));
-  }
-
-  unmarkedCount(): number {
-    return this.staff().filter((s) => !s.status).length;
-  }
-
-  saveAttendance(): void {
-    const entries = this.staff()
-      .filter((s) => s.status)
-      .map((s) => ({ userId: s.userId, status: s.status }));
-    if (!entries.length) return;
-    this.busy.set(true);
-    this.api.post('/employees/attendance/bulk', { date: this.attendanceDate(), entries }).subscribe({
-      next: () => {
-        this.done('Attendance saved');
-        if (this.unmarkedCount() === 0) this.closed.emit();
-      },
-      error: (err) => this.failed(err, 'Could not save attendance'),
-    });
   }
 
   // ─── Expenses (through the Payables module) ───

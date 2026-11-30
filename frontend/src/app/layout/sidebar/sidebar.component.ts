@@ -30,8 +30,9 @@ export class SidebarComponent {
     { icon: 'group', label: 'Customers', path: '/customers' },
     { icon: 'store', label: 'Vendors', path: '/vendors' },
     { icon: 'badge', label: 'Employees', path: '/employees' },
-    { icon: 'account_balance_wallet', label: 'Payroll', path: '/employees/payroll' },
     { icon: 'receipt_long', label: 'Expenses', path: '/expenses' },
+    { icon: 'account_balance_wallet', label: 'Cash Flow', path: '/finance/cash-flow' },
+    { icon: 'price_check', label: 'Floor Price', path: '/finance/floor-price' },
     { icon: 'analytics', label: 'Reports', path: '/reports' },
     { icon: 'history', label: 'Audit Log', path: '/audit' },
   ];

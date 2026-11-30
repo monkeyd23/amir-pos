@@ -95,9 +95,6 @@ export const outstandingSchema = z.object({
 export const createCategorySchema = z.object({
   body: z.object({
     name: z.string().min(1, 'Name is required'),
-    isRecurring: z.boolean().optional(),
-    defaultAmount: z.number().nonnegative().optional().nullable(),
-    dueDay: z.number().int().min(1).max(31).optional().nullable(),
     sortOrder: z.number().int().optional(),
     accountId: z.number().int().positive().optional().nullable(),
   }),
@@ -107,9 +104,6 @@ export const updateCategorySchema = z.object({
   params: z.object({ id: numericId }),
   body: z.object({
     name: z.string().min(1).optional(),
-    isRecurring: z.boolean().optional(),
-    defaultAmount: z.number().nonnegative().optional().nullable(),
-    dueDay: z.number().int().min(1).max(31).optional().nullable(),
     sortOrder: z.number().int().optional(),
     isActive: z.boolean().optional(),
     accountId: z.number().int().positive().optional().nullable(),

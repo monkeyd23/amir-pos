@@ -1,7 +1,7 @@
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { formatIstDate } from '@clothing-erp/shared';
 import { CommonModule } from '@angular/common';
-import { RouterModule } from '@angular/router';
+import { ActivatedRoute, RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { Subject, takeUntil } from 'rxjs';
 import { ApiService } from '../../core/services/api.service';
@@ -58,6 +58,38 @@ interface CategoryBreakdownRow {
   total: number;
 }
 
+/** GET /finance/month (KAN-12): commitment, actual and payment, kept apart. */
+interface MonthOverview {
+  month: string;
+  commitments: {
+    salaries: {
+      userId: number;
+      name: string;
+      salaryType: 'fixed_monthly' | 'daily_wage';
+      employedDays: number;
+      daysInMonth: number;
+      commitment: number;
+      additions: number;
+      deductions: number;
+      netPayable: number;
+      paid: number;
+      legacyPayroll: boolean;
+    }[];
+    recurring: { id: number; title: string; category: string | null; amount: number; billed: number | null; paid: number }[];
+    totals: {
+      salaryCommitment: number;
+      salaryNetPayable: number;
+      recurring: number;
+      fixedCommitment: number;
+      fixedAdjusted: number;
+      fixedPaid: number;
+    };
+  };
+  actual: { oneTime: { billed: number; paid: number; count: number } };
+  paymentsMade: { fixed: number; oneTime: number; commission: number; total: number };
+  commissions: { earned: number; approved: number; pending: number; count: number };
+}
+
 interface ApiResponse<T> {
   success: boolean;
   data: T;
@@ -107,19 +139,24 @@ export class PayablesMonthComponent implements OnInit, OnDestroy {
 
   readonly sources: { value: PayableSource; label: string }[] = [
     { value: 'recurring_expense', label: 'Recurring' },
-    { value: 'adhoc_expense', label: 'Ad-hoc' },
-    { value: 'payroll', label: 'Payroll' },
+    { value: 'adhoc_expense', label: 'One-time' },
+    { value: 'payroll', label: 'Salary' },
     { value: 'commission', label: 'Commission' },
   ];
+
+  overview: MonthOverview | null = null;
+  showFixedDetail = false;
 
   constructor(
     private api: ApiService,
     private notify: NotificationService,
-    private branchService: BranchService
+    private branchService: BranchService,
+    private route: ActivatedRoute
   ) {}
 
   ngOnInit(): void {
-    this.month = this.istMonth();
+    const asked = this.route.snapshot.queryParamMap.get('month');
+    this.month = asked && /^\d{4}-\d{2}$/.test(asked) ? asked : this.istMonth();
     this.payDate = this.istToday();
     this.loadCategories();
     this.bootstrapMonth();
@@ -177,6 +214,7 @@ export class PayablesMonthComponent implements OnInit, OnDestroy {
    */
   private bootstrapMonth(): void {
     this.loading = true;
+    this.overview = null;
     this.ensuring = true;
     this.api
       .post<ApiResponse<unknown>>('/payables/ensure-month', { month: this.month })
@@ -193,8 +231,24 @@ export class PayablesMonthComponent implements OnInit, OnDestroy {
       });
   }
 
+  /** The month's fixed commitments, one-time spend, payments and commission. */
+  private loadOverview(): void {
+    this.api
+      .get<ApiResponse<MonthOverview>>('/finance/month', { month: this.month })
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (res) => (this.overview = res.data),
+        error: () => (this.overview = null),
+      });
+  }
+
+  get isFutureMonth(): boolean {
+    return this.month > this.istMonth();
+  }
+
   loadPayables(): void {
     this.loading = true;
+    this.loadOverview();
     const params: Record<string, string | number | boolean> = {
       month: this.month,
       limit: 500,
@@ -543,16 +597,21 @@ export class PayablesMonthComponent implements OnInit, OnDestroy {
     return list.map((x) => x.paidAt).sort()[list.length - 1];
   }
 
-  /** Payroll rows are corrected on the payroll screen, never here (§6). */
-  payrollLink(p: Payable): (string | number)[] {
-    return ['/employees', 'payroll'];
+  /** System rows are corrected at their source, never here (§6). */
+  sourceLink(p: Payable): (string | number)[] {
+    if (p.source === 'payroll' && p.userId) return ['/employees', p.userId, 'salary'];
+    if (p.source === 'commission') return ['/employees', 'commissions'];
+    return ['/employees'];
   }
 
-  payrollQueryParams(p: Payable): Record<string, string> {
-    const params: Record<string, string> = {};
-    if (p.periodMonth) params['month'] = p.periodMonth;
-    if (p.userId) params['userId'] = String(p.userId);
-    return params;
+  sourceQueryParams(p: Payable): Record<string, string> {
+    return p.source === 'payroll' && p.periodMonth ? { month: p.periodMonth } : {};
+  }
+
+  sourceNote(p: Payable): string {
+    return p.source === 'commission'
+      ? 'Managed in Commissions. Correct it there'
+      : "From the employee's salary. Correct it there";
   }
 
   get branchName(): string {

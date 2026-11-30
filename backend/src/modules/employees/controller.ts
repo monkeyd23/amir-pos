@@ -1,6 +1,10 @@
 import { Response, NextFunction } from 'express';
 import { AuthRequest } from '../../middleware/auth';
 import { employeeService } from './service';
+import { createAdjustment, deleteAdjustment, salaryMonth, updateAdjustment } from './salary';
+import { istThisMonth } from '../../utils/ist';
+
+const actorOf = (req: AuthRequest) => ({ userId: req.user!.userId, branchId: req.user!.branchId });
 
 export class EmployeeController {
   async list(req: AuthRequest, res: Response, next: NextFunction) {
@@ -14,7 +18,7 @@ export class EmployeeController {
 
   async create(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const employee = await employeeService.create(req.body);
+      const employee = await employeeService.create(req.body, actorOf(req));
       res.status(201).json({ success: true, data: employee });
     } catch (error) {
       next(error);
@@ -23,57 +27,46 @@ export class EmployeeController {
 
   async update(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const employee = await employeeService.update(parseInt(req.params.id), req.body);
+      const employee = await employeeService.update(parseInt(req.params.id), req.body, actorOf(req));
       res.json({ success: true, data: employee });
     } catch (error) {
       next(error);
     }
   }
 
-  // ─── Attendance (status-based, §3.2) ──────────────
-  // Clock-in / clock-out are gone; a day is a single marked status.
+  // ─── Salary and adjustments (KAN-12) ──────────────
 
-  async upsertAttendance(req: AuthRequest, res: Response, next: NextFunction) {
+  async getSalaryMonth(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const result = await employeeService.upsertAttendance(req.body, {
-        userId: req.user!.userId,
-        branchId: req.user!.branchId,
-      });
-      res.json({ success: true, data: result });
+      const month = (req.query.month as string) || istThisMonth();
+      res.json({ success: true, data: await salaryMonth(parseInt(req.params.id), month) });
     } catch (error) {
       next(error);
     }
   }
 
-  async bulkAttendance(req: AuthRequest, res: Response, next: NextFunction) {
+  async createAdjustment(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const result = await employeeService.bulkUpsertAttendance(req.body, {
-        userId: req.user!.userId,
-        branchId: req.user!.branchId,
-      });
-      res.status(201).json({
-        success: true,
-        data: result,
-        message: `${result.marked} employee(s) marked for ${result.date}`,
-      });
+      const row = await createAdjustment(parseInt(req.params.id), req.body, actorOf(req));
+      res.status(201).json({ success: true, data: row });
     } catch (error) {
       next(error);
     }
   }
 
-  async listAttendance(req: AuthRequest, res: Response, next: NextFunction) {
+  async updateAdjustment(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const result = await employeeService.listAttendance(req.query as any);
-      res.json({ success: true, ...result });
+      const row = await updateAdjustment(parseInt(req.params.id), parseInt(req.params.adjustmentId), req.body, actorOf(req));
+      res.json({ success: true, data: row });
     } catch (error) {
       next(error);
     }
   }
 
-  async getAttendanceSummary(req: AuthRequest, res: Response, next: NextFunction) {
+  async deleteAdjustment(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const result = await employeeService.getAttendanceSummary(req.query as any);
-      res.json({ success: true, data: result });
+      const row = await deleteAdjustment(parseInt(req.params.id), parseInt(req.params.adjustmentId), actorOf(req));
+      res.json({ success: true, data: row });
     } catch (error) {
       next(error);
     }
@@ -139,72 +132,6 @@ export class EmployeeController {
   }
 
   // ─── Payroll (§3.3) ───────────────────────────────
-
-  async getPayroll(req: AuthRequest, res: Response, next: NextFunction) {
-    try {
-      const result = await employeeService.getPayrollMonth(req.query as any, {
-        branchId: req.user!.branchId,
-      });
-      res.json({ success: true, data: result });
-    } catch (error) {
-      next(error);
-    }
-  }
-
-  async getPayrollDetail(req: AuthRequest, res: Response, next: NextFunction) {
-    try {
-      const result = await employeeService.getPayrollDetail(
-        parseInt(req.params.userId),
-        req.params.month
-      );
-      res.json({ success: true, data: result });
-    } catch (error) {
-      next(error);
-    }
-  }
-
-  async finalisePayroll(req: AuthRequest, res: Response, next: NextFunction) {
-    try {
-      const result = await employeeService.finalisePayroll(
-        parseInt(req.params.userId),
-        req.params.month,
-        { userId: req.user!.userId, branchId: req.user!.branchId }
-      );
-      res.status(201).json({
-        success: true,
-        data: result,
-        message: `Salary finalised for ${req.params.month}`,
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
-
-  async payPayroll(req: AuthRequest, res: Response, next: NextFunction) {
-    try {
-      const result = await employeeService.payPayroll(
-        parseInt(req.params.userId),
-        req.params.month,
-        req.body,
-        { userId: req.user!.userId }
-      );
-      res.json({ success: true, data: result, message: 'Salary marked as paid' });
-    } catch (error) {
-      next(error);
-    }
-  }
-
-  async reopenPayroll(req: AuthRequest, res: Response, next: NextFunction) {
-    try {
-      const result = await employeeService.reopenPayroll(
-        parseInt(req.params.userId),
-        req.params.month
-      );
-      res.json({ success: true, data: result, message: 'Salary period reopened' });
-    } catch (error) {
-      next(error);
-    }
-  }
 
   async getCommissionStatement(req: AuthRequest, res: Response, next: NextFunction) {
     try {

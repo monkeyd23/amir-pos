@@ -10,9 +10,6 @@ interface PayableCategory {
   id: number;
   name: string;
   isActive: boolean;
-  isRecurring: boolean;
-  defaultAmount?: string | number | null;
-  dueDay?: number | null;
   isSystem: boolean;
   sortOrder: number;
   accountId?: number | null;
@@ -39,18 +36,12 @@ export class CategoryFormComponent implements OnInit, OnDestroy {
   categoryId: number | null = null;
   existing: PayableCategory | null = null;
 
-  readonly dueDays: number[] = Array.from({ length: 31 }, (_, i) => i + 1);
-
   get isEdit(): boolean {
     return this.categoryId !== null;
   }
 
   get isSystem(): boolean {
     return !!this.existing?.isSystem;
-  }
-
-  get isRecurring(): boolean {
-    return !!this.form?.get('isRecurring')?.value;
   }
 
   constructor(
@@ -64,9 +55,6 @@ export class CategoryFormComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.form = this.fb.group({
       name: ['', [Validators.required, Validators.maxLength(100)]],
-      isRecurring: [false],
-      defaultAmount: [null],
-      dueDay: [null],
       sortOrder: [0, [Validators.required, Validators.min(0)]],
       isActive: [true],
     });
@@ -101,10 +89,6 @@ export class CategoryFormComponent implements OnInit, OnDestroy {
           this.existing = found;
           this.form.patchValue({
             name: found.name,
-            isRecurring: found.isRecurring,
-            // Decimal arrives as a string; coerce before it reaches a number input.
-            defaultAmount: found.defaultAmount != null ? Number(found.defaultAmount) : null,
-            dueDay: found.dueDay ?? null,
             sortOrder: found.sortOrder ?? 0,
             isActive: found.isActive,
           });
@@ -121,23 +105,8 @@ export class CategoryFormComponent implements OnInit, OnDestroy {
     if (this.form.invalid || this.saving) return;
 
     const v = this.form.value;
-    const recurring = !!v.isRecurring;
-
-    if (recurring && (v.defaultAmount === null || v.defaultAmount === '' || Number(v.defaultAmount) <= 0)) {
-      this.notify.error('A recurring category needs a default amount');
-      return;
-    }
-    if (recurring && !v.dueDay) {
-      this.notify.error('A recurring category needs a due day');
-      return;
-    }
-
-    // Turning recurring off clears its config so ensure-month stops raising it.
     const body: Record<string, unknown> = {
       name: String(v.name).trim(),
-      isRecurring: recurring,
-      defaultAmount: recurring ? Math.round(Number(v.defaultAmount) * 100) / 100 : null,
-      dueDay: recurring ? Number(v.dueDay) : null,
       sortOrder: Number(v.sortOrder) || 0,
       isActive: !!v.isActive,
     };
@@ -158,21 +127,5 @@ export class CategoryFormComponent implements OnInit, OnDestroy {
         this.notify.error(err.error?.error || 'Failed to save category');
       },
     });
-  }
-
-  ordinal(day: number | null | undefined): string {
-    if (!day) return '';
-    const rem100 = day % 100;
-    if (rem100 >= 11 && rem100 <= 13) return `${day}th`;
-    switch (day % 10) {
-      case 1:
-        return `${day}st`;
-      case 2:
-        return `${day}nd`;
-      case 3:
-        return `${day}rd`;
-      default:
-        return `${day}th`;
-    }
   }
 }

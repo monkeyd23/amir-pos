@@ -20,7 +20,8 @@
           <h1 class="text-3xl font-headline font-bold text-on-surface">Expense Categories</h1>
         </div>
         <p class="mt-1 text-sm text-on-surface-variant ml-9">
-          Recurring categories are raised automatically at the start of every month.
+          Group one-time and recurring expenses. Monthly commitments themselves are set up under
+          <a routerLink="/expenses/recurring" class="text-primary hover:underline">Recurring expenses</a>.
         </p>
       </div>
       <a
@@ -46,30 +47,21 @@
       </div>
     }
 
-    <!-- Recurring -->
-    @if (recurring.length > 0) {
+    @if (categories.length > 0) {
       <div class="space-y-3">
-        <div class="flex items-center justify-between">
-          <h2 class="text-lg font-headline font-bold text-on-surface">Recurring</h2>
-          <p class="text-sm text-on-surface-variant tabular-nums">
-            {{ formatCurrency(monthlyRecurringTotal) }} raised each month
-          </p>
-        </div>
         <div class="bg-surface-container rounded-xl border border-outline-variant/10 overflow-hidden">
           <div class="overflow-x-auto">
             <table class="w-full text-left">
               <thead>
                 <tr class="bg-surface-container-low/50">
                   <th class="th-label">Category</th>
-                  <th class="th-label text-right">Default amount</th>
-                  <th class="th-label">Due day</th>
                   <th class="th-label text-right">Order</th>
                   <th class="th-label">Status</th>
                   <th class="th-label w-40">Actions</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-outline-variant/10">
-                @for (cat of recurring; track cat.id) {
+                @for (cat of categories; track cat.id) {
                   <tr class="hover:bg-surface-container-high/40 transition-colors">
                     <td class="px-6 py-4">
                       <div class="flex items-center gap-2">
@@ -80,80 +72,9 @@
                       </div>
                       @if (cat.isSystem) {
                         <p class="text-[11px] text-on-surface-variant/70 mt-0.5">
-                          Fed by Payroll — it cannot be removed or made an ordinary category.
+                          Fed by each employee's salary in Employees. It cannot be removed or entered by hand.
                         </p>
                       }
-                    </td>
-                    <td class="px-6 py-4 text-sm text-on-surface text-right tabular-nums">
-                      {{ cat.defaultAmount != null ? formatCurrency(cat.defaultAmount) : '—' }}
-                    </td>
-                    <td class="px-6 py-4 text-sm text-on-surface-variant">{{ ordinal(cat.dueDay) }}</td>
-                    <td class="px-6 py-4 text-sm text-on-surface-variant text-right tabular-nums">{{ cat.sortOrder }}</td>
-                    <td class="px-6 py-4">
-                      <span class="status-pill" [ngClass]="cat.isActive ? 'bg-green-500/10 text-green-400' : 'bg-surface-variant/30 text-on-surface-variant'">
-                        {{ cat.isActive ? 'Active' : 'Inactive' }}
-                      </span>
-                    </td>
-                    <td class="px-6 py-4">
-                      <div class="flex items-center gap-1">
-                        <a
-                          [routerLink]="['/expenses/categories', cat.id, 'edit']"
-                          class="w-8 h-8 rounded-lg flex items-center justify-center text-on-surface-variant/50 hover:bg-surface-container-high hover:text-on-surface transition-colors"
-                          title="Edit"
-                        >
-                          <span class="material-symbols-outlined text-lg">edit</span>
-                        </a>
-                        @if (!cat.isSystem) {
-                          <button
-                            (click)="toggleActive(cat)"
-                            [disabled]="togglingId === cat.id"
-                            class="px-3 py-1.5 rounded-lg text-xs font-bold transition-colors disabled:opacity-40"
-                            [ngClass]="cat.isActive ? 'text-on-surface-variant hover:bg-error/10 hover:text-error' : 'text-green-400 hover:bg-green-500/10'"
-                          >
-                            {{ cat.isActive ? 'Deactivate' : 'Reactivate' }}
-                          </button>
-                        } @else {
-                          <span class="inline-flex items-center gap-1 px-2 text-[11px] text-on-surface-variant/50">
-                            <span class="material-symbols-outlined text-sm">lock</span>
-                            Locked
-                          </span>
-                        }
-                      </div>
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    }
-
-    <!-- One-off -->
-    @if (oneOff.length > 0) {
-      <div class="space-y-3">
-        <h2 class="text-lg font-headline font-bold text-on-surface">One-off</h2>
-        <div class="bg-surface-container rounded-xl border border-outline-variant/10 overflow-hidden">
-          <div class="overflow-x-auto">
-            <table class="w-full text-left">
-              <thead>
-                <tr class="bg-surface-container-low/50">
-                  <th class="th-label">Category</th>
-                  <th class="th-label text-right">Order</th>
-                  <th class="th-label">Status</th>
-                  <th class="th-label w-40">Actions</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-outline-variant/10">
-                @for (cat of oneOff; track cat.id) {
-                  <tr class="hover:bg-surface-container-high/40 transition-colors">
-                    <td class="px-6 py-4">
-                      <div class="flex items-center gap-2">
-                        <p class="text-sm font-medium text-on-surface">{{ cat.name }}</p>
-                        @if (cat.isSystem) {
-                          <span class="status-pill bg-purple-500/10 text-purple-300">System</span>
-                        }
-                      </div>
                     </td>
                     <td class="px-6 py-4 text-sm text-on-surface-variant text-right tabular-nums">{{ cat.sortOrder }}</td>
                     <td class="px-6 py-4">

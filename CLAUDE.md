@@ -345,6 +345,28 @@ without the zeros (`products/article-code.ts`). `shop.sabihasethnic.com/a/<code>
 anything printed or shared, because the slug follows the name and changes on a
 rename. Listing on the website is opt-in (`onlineVisible` defaults to false).
 
+### 7j. Fixed costs, salaries and cash flow (KAN-12)
+Payroll runs and attendance are retired (their tables stay as history). An
+employee's salary is a `SalaryRevision` effective from a month (only the first
+may start in the past); occasional dated additions and deductions are
+`SalaryAdjustment`s (reasons in `shared/src/fixed-costs.ts`, nothing is ever
+deducted automatically). Net payable = commitment ± adjustments, pro-rated by
+calendar days around joining and leaving dates. Each employee-month becomes a
+system payable `salary:{userId}:{month}` in Expenses from `salaryPayablesFromMonth`
+on (`finance/salary-payables.ts`); it follows every change until money is paid,
+then that month is closed to adjustments. Recurring expenses live on
+`RecurringExpense` with dated revisions (`finance/recurring.ts`), materialised
+as `recurring-expense:{id}:{month}` payables; future months are never
+materialised. The monthly commitment is computed live (`finance/commitments.ts`),
+never stored. Commission stays in the commission module: read for display, not
+duplicated. Cash flow (`finance/cash-flow.ts`) keeps cash (owner-declared
+`CashPosition`), inventory at landing cost, the upcoming reserve and recorded
+liabilities apart, and never counts this month's fixed payables twice.
+The floor price (`finance/floor.ts`, arithmetic in `shared/src/fixed-costs.ts`)
+is landing cost + this month's commitment ÷ expected articles + variable cost
+per article, rounded UP to ₹5. It shows on the Finance > Floor Price page only:
+the shop asked for no floor guidance at the till (KAN-20 undid KAN-8).
+
 ### 8. ts-node-dev sometimes misses file changes
 If you edit a file and don't see `[INFO] Restarting` in the backend log, force a restart. The `--respawn` flag isn't perfectly reliable. `touch` doesn't always work; you may need to modify file content (add/remove a blank line).
 
@@ -366,7 +388,7 @@ Always use fallback: `item.variant?.product?.name || item.productName || item.na
 |---|---|---|
 | `auth` | JWT login/refresh | `POST /login` |
 | `branches` | Multi-branch config | CRUD |
-| `users` / `employees` | Staff management | `GET/POST/PUT /employees`, commission calc, attendance |
+| `users` / `employees` | Staff management | `GET/POST/PUT /employees`, `/:id/salary` (+ adjustments), commission calc |
 | `products` | Products + variants + photos | CRUD, variant management, `/products/:id/images` (upload, order, main photo) |
 | `inventory` | Stock levels, transfers, **import** | `/inventory/import/{template,preview,execute}` for Excel upload |
 | `barcodes` | Barcode lookup/generation | Not the same as label printing |
@@ -378,7 +400,9 @@ Always use fallback: `item.variant?.product?.name || item.productName || item.na
 | `loyalty` | Points earn/redeem/config | `GET/PUT /loyalty/config` |
 | `messaging` | WhatsApp (real, Graph API) + SMS (stub, pluggable) | `/messaging/send-bill`, `/messaging/send-custom` |
 | `settings` | Global key/value settings | `commissionMode`, `messagingConfig`, etc. Label templates moved to `printing` module. |
-| `expenses` | Expense tracking | CRUD + categories |
+| `expenses` | Legacy expense table, read only | Writes retired; spend lives in `payables` |
+| `payables` | Owed vs paid (Expenses screen) | `ensure-month` raises recurring + salary rows, `/:id/pay` |
+| `finance` | KAN-12 fixed costs and cash | `/month`, `/recurring`, `/floor-price`, `/cash-flow`, `/cash-position` |
 | `reports` | Analytics + CSV export | Sales, inventory, commissions, P&L |
 | `payments` | UPI/card gateway | Webhook at `/api/v1/webhooks/payment` (raw body) |
 | `dashboard` | Business dashboard (spec v4.5) | `GET /dashboard`, `/dashboard/stream` (SSE), `/dashboard/drill/:kind`, `/dashboard/layout/:device`, `/dashboard/stock`, quick actions |
@@ -390,7 +414,7 @@ journal entries, and UPI statement import and matching (with its dashboard
 item). Their tables stay as history; the screens, routes and API are gone.
 
 ### Frontend modules (`frontend/src/app/modules/*`)
-`auth`, `dashboard` (grid layout, side panels, stock list), `sales`, `inventory`, `pos`, `customers`, `employees`, `expenses`, `reports`, `offers`, `settings`, `mobile-pos` (Floor tab for baskets and pending sales)
+`auth`, `dashboard` (grid layout, side panels, stock list), `sales`, `inventory`, `pos`, `customers`, `employees` (salary page per employee), `expenses` (incl. recurring), `finance` (cash flow, floor price), `reports`, `offers`, `settings`, `mobile-pos` (Floor tab for baskets and pending sales)
 
 ## Key data models
 - `Sale` has `userId` (cashier). `SaleItem` has `agentId` (per-line salesman — independent of cashier).

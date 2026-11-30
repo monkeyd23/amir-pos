@@ -161,7 +161,7 @@ describe('cost coverage (§3.1)', () => {
 import { pendingSalesTier, salaryMonthDue, salaryTier, streakTier } from '../actionable';
 
 describe('daily actionable escalation (§15.3)', () => {
-  it('turns attendance and expenses amber after two trading days', () => {
+  it('turns expenses amber after two trading days', () => {
     expect(streakTier(1)).toBe('good');
     expect(streakTier(2)).toBe('attention');
   });

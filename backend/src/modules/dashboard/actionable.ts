@@ -5,28 +5,29 @@ import { round2 } from './metrics';
 import type { Tier } from './activity';
 
 /**
- * Dashboard spec §15: the Daily Actionable widget. Four cross-module gaps that
- * quietly break Payroll, Expenses and Cash Flow if left unfilled. It only
- * reads the source modules (Employees, Payables, Payroll, Pending Sales) and
- * never keeps a copy; its quick actions write through those
+ * Dashboard spec §15: the Daily Actionable widget. Cross-module gaps that
+ * quietly break Expenses and Cash Flow if left unfilled. It only reads the
+ * source modules (Payables, Pending Sales) and never keeps a copy. KAN-12
+ * retired attendance, so its item is gone, and the salary item now asks
+ * whether the month's salary payables have been paid; its quick actions write through those
  * modules' own APIs. It NEVER blocks billing (§15.4): it is a nudge, not a gate.
  */
 
 export type ItemState = 'done' | 'pending' | 'hidden';
 
 export interface ActionableItem {
-  key: 'attendance' | 'expenses' | 'salary' | 'pending_sales';
+  key: 'expenses' | 'salary' | 'pending_sales';
   state: ItemState;
   tier: Tier;
   label: string;
   detail: string | null;
-  /** Salary run: the month whose run is due, for the payroll link. */
+  /** Salaries: the month whose salaries are due, for the Expenses link. */
   month?: string;
 }
 
 // ─── Pure escalation rules (§15.3) ──────────────────────────────────────────
 
-/** Attendance and expenses: a warning colour once it has gone 2+ trading days. */
+/** Expenses: a warning colour once it has gone 2+ trading days. */
 export function streakTier(pendingDays: number): Tier {
   return pendingDays >= 2 ? 'attention' : 'good';
 }
@@ -39,19 +40,19 @@ export function pendingSalesTier(count: number, oldestAgeDays: number): Tier {
   return 'good';
 }
 
-/** Salary run: attention on the pay date, critical three or more days after it. */
+/** Salaries: attention on the pay date, critical three or more days after it. */
 export function salaryTier(daysPastPayDate: number): Tier {
   return daysPastPayDate >= 3 ? 'critical' : 'attention';
 }
 
-/** The month whose salary run is due on `businessDate`, if any (pay date = last day of the month). */
+/** The month whose salaries are due on `businessDate`, if any (pay date = last day of the month). */
 export function salaryMonthDue(businessDate: string): { month: string; payDate: string } | null {
   const [y, m] = businessDate.split('-').map(Number);
   const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const thisMonth = businessDate.slice(0, 7);
   const thisPayDate = `${thisMonth}-${String(lastDay).padStart(2, '0')}`;
   if (businessDate >= thisPayDate) return { month: thisMonth, payDate: thisPayDate };
-  // Before this month's pay date: last month's run may still be open.
+  // Before this month's pay date: last month's salaries may still be unpaid.
   const prev = new Date(Date.UTC(y, m - 2, 1));
   const prevMonth = prev.toISOString().slice(0, 7);
   const prevLast = new Date(Date.UTC(prev.getUTCFullYear(), prev.getUTCMonth() + 1, 0)).getUTCDate();
@@ -68,30 +69,6 @@ async function recentTradingDays(branchId: number, businessDate: string, n: numb
     ORDER BY d DESC LIMIT ${n}`;
   const days = rows.map((r) => ymdOf(new Date(r.d)));
   return days.includes(businessDate) ? days : [businessDate, ...days].slice(0, n);
-}
-
-/** Active staff who should have an attendance mark on `day` (joined by then, not the owner). */
-async function staffDue(branchId: number, day: string) {
-  return prisma.user.findMany({
-    where: {
-      branchId,
-      isActive: true,
-      role: { not: 'owner' },
-      OR: [{ joiningDate: null }, { joiningDate: { lte: dateOnly(day) } }],
-    },
-    select: { id: true, firstName: true, lastName: true, role: true },
-    orderBy: { firstName: 'asc' },
-  });
-}
-
-export async function attendanceGap(branchId: number, day: string) {
-  const staff = await staffDue(branchId, day);
-  const marks = await prisma.attendance.findMany({
-    where: { date: dateOnly(day), userId: { in: staff.map((s) => s.id) } },
-    select: { userId: true, status: true },
-  });
-  const marked = new Map(marks.map((m) => [m.userId, m.status]));
-  return { staff, marked, missing: staff.filter((s) => !marked.has(s.id)) };
 }
 
 async function expenseDone(branchId: number, day: string): Promise<boolean> {
@@ -129,22 +106,6 @@ const LOOKBACK = 10;
 export async function dailyActionable(branchId: number, businessDate: string): Promise<{ items: ActionableItem[] }> {
   const days = await recentTradingDays(branchId, businessDate, LOOKBACK);
 
-  // Attendance
-  const att = await attendanceGap(branchId, businessDate);
-  const attStreak = await streak(days, async (d) => (await attendanceGap(branchId, d)).missing.length === 0);
-  const attendance: ActionableItem =
-    att.staff.length === 0
-      ? { key: 'attendance', state: 'hidden', tier: 'good', label: 'Attendance', detail: null }
-      : att.missing.length === 0
-      ? { key: 'attendance', state: 'done', tier: 'good', label: 'Attendance marked', detail: null }
-      : {
-          key: 'attendance',
-          state: 'pending',
-          tier: streakTier(attStreak),
-          label: attStreak >= 2 ? `Attendance pending: ${daysText(attStreak, days.length)}` : 'Attendance pending',
-          detail: `${att.missing.length} of ${att.staff.length} not marked today`,
-        };
-
   // Variable expenses
   const expStreak = await streak(days, (d) => expenseDone(branchId, d));
   const expenses: ActionableItem =
@@ -158,26 +119,24 @@ export async function dailyActionable(branchId: number, businessDate: string): P
           detail: 'Add today’s, or mark No Expense Today',
         };
 
-  // Salary run
+  // Salaries: each employee-month is a payable (KAN-12); due once the month ends.
   const due = salaryMonthDue(businessDate)!;
-  const salaried = await prisma.user.findMany({
-    where: { branchId, isActive: true, salaryType: { not: null }, role: { not: 'owner' } },
-    select: { id: true },
+  const salaryRows = await prisma.payable.findMany({
+    where: { branchId, source: 'payroll', periodMonth: due.month, status: { not: 'void' } },
+    select: { status: true },
   });
-  const settled = await prisma.salaryPeriod.count({
-    where: { month: due.month, userId: { in: salaried.map((u) => u.id) }, status: { in: ['finalised', 'paid'] } },
-  });
-  const salaryOpen = salaried.length > 0 && settled < salaried.length && businessDate >= due.payDate;
+  const unpaid = salaryRows.filter((r) => r.status === 'pending' || r.status === 'part_paid').length;
+  const salaryOpen = unpaid > 0 && businessDate >= due.payDate;
   const salary: ActionableItem = salaryOpen
     ? {
         key: 'salary',
         state: 'pending',
         tier: salaryTier(daysBetween(due.payDate, businessDate)),
-        label: `Salary run pending (${new Date(`${due.month}-01T00:00:00Z`).toLocaleString('en-IN', { month: 'long', timeZone: 'UTC' })})`,
-        detail: `${salaried.length - settled} of ${salaried.length} not finalised`,
+        label: `Salaries unpaid (${new Date(`${due.month}-01T00:00:00Z`).toLocaleString('en-IN', { month: 'long', timeZone: 'UTC' })})`,
+        detail: `${unpaid} of ${salaryRows.length} not paid`,
         month: due.month,
       }
-    : { key: 'salary', state: 'hidden', tier: 'good', label: 'Salary run', detail: null };
+    : { key: 'salary', state: 'hidden', tier: 'good', label: 'Salaries', detail: null };
 
   // Pending sales to bill
   const pend = await prisma.pendingSale.findMany({
@@ -197,6 +156,6 @@ export async function dailyActionable(branchId: number, businessDate: string): P
       }
     : { key: 'pending_sales', state: 'done', tier: 'good', label: 'Pending sales to bill: 0', detail: null };
 
-  return { items: [attendance, expenses, salary, pendingSales] };
+  return { items: [expenses, salary, pendingSales] };
 }
 

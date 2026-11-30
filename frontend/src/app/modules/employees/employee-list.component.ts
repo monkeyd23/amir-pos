@@ -15,6 +15,10 @@ interface Employee {
   role: string;
   status: string;
   branch?: { id: number; name: string };
+  salaryType?: 'fixed_monthly' | 'daily_wage' | null;
+  monthlySalary?: string | number | null;
+  perDayRate?: string | number | null;
+  leavingDate?: string | null;
   createdAt: string;
 }
 
@@ -132,6 +136,16 @@ export class EmployeeListComponent implements OnInit, OnDestroy {
       default:
         return 'bg-surface-variant/30 text-on-surface-variant';
     }
+  }
+
+  /** A leaving date in the past reads "Left", one still to come "Leaves". */
+  hasLeft(emp: Employee): boolean {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    return !!emp.leavingDate && String(emp.leavingDate).slice(0, 10) < today;
+  }
+
+  formatCurrency(value: string | number | null | undefined): string {
+    return '₹' + Number(value ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
   }
 
   getStatusClasses(status: string): string {

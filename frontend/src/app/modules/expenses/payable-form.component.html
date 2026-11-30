@@ -21,9 +21,43 @@
         </h1>
       </div>
       <p class="mt-1 text-sm text-on-surface-variant ml-9">
-        {{ isEdit ? 'Update this payable.' : 'A one-off bill or payment for ' + branchName + '.' }}
+        {{ isEdit ? 'Update this payable.' : 'A bill or payment for ' + branchName + '.' }}
       </p>
     </div>
+
+    @if (!isEdit) {
+      <!-- KAN-12: one-time or recurring, asked before anything else -->
+      <div class="space-y-3">
+        <p class="text-sm font-medium text-on-surface">Is this a one-time expense or a recurring expense?</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button type="button" (click)="chooseType('one_time')"
+            class="text-left p-5 rounded-xl border transition-colors"
+            [class]="expenseType === 'one_time' ? 'border-primary bg-surface-container-high' : 'border-outline-variant/20 bg-surface-container hover:bg-surface-container-high'">
+            <span class="material-symbols-outlined text-primary">receipt</span>
+            <p class="mt-2 font-semibold text-on-surface">One-time</p>
+            <p class="mt-1 text-xs text-on-surface-variant">Repairs, maintenance, a one-off purchase. Recorded for its month only.</p>
+          </button>
+          <button type="button" (click)="chooseType('recurring')"
+            class="text-left p-5 rounded-xl border transition-colors"
+            [class]="expenseType === 'recurring' ? 'border-primary bg-surface-container-high' : 'border-outline-variant/20 bg-surface-container hover:bg-surface-container-high'">
+            <span class="material-symbols-outlined text-primary">event_repeat</span>
+            <p class="mt-2 font-semibold text-on-surface">Recurring</p>
+            <p class="mt-1 text-xs text-on-surface-variant">Rent, software, utilities, shop sundries. Set up once and carried into every month.</p>
+          </button>
+        </div>
+      </div>
+    }
+
+    @if (recurringSourceId) {
+      <div class="flex items-start gap-3 px-5 py-4 rounded-xl bg-surface-container border border-outline-variant/20">
+        <span class="material-symbols-outlined text-primary">event_repeat</span>
+        <p class="text-sm text-on-surface-variant">
+          This is one month's bill of a recurring expense. Changing the amount here changes this month only.
+          To change it for this and every later month,
+          <a [routerLink]="['/expenses/recurring', recurringSourceId]" class="text-primary hover:underline">revise the recurring expense</a>.
+        </p>
+      </div>
+    }
 
     @if (isEdit && paidSoFar > 0) {
       <div class="flex items-center gap-3 px-5 py-4 rounded-xl bg-amber-500/10 border border-amber-500/20">
@@ -35,6 +69,7 @@
     }
 
     <!-- Form Card -->
+    @if (expenseType) {
     <div class="bg-surface-container rounded-2xl border border-outline-variant/10 overflow-hidden">
       <form [formGroup]="form" (ngSubmit)="onSubmit()" class="p-8 space-y-6">
 
@@ -80,6 +115,33 @@
           </div>
         </div>
 
+        @if (expenseType === 'recurring' && !isEdit) {
+        <!-- Recurring period -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="flex flex-col gap-2">
+            <label class="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">First month</label>
+            <input formControlName="startMonth" type="month"
+              class="w-full bg-surface-container-lowest border-b-2 border-outline-variant/20 focus:border-primary-container text-on-surface px-4 py-3 rounded-lg transition-all outline-none text-sm" />
+          </div>
+          <div class="flex flex-col gap-2">
+            <label class="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
+              Last month <span class="text-on-surface-variant/50 normal-case tracking-normal font-normal">· optional</span>
+            </label>
+            <input formControlName="endMonth" type="month"
+              class="w-full bg-surface-container-lowest border-b-2 border-outline-variant/20 focus:border-primary-container text-on-surface px-4 py-3 rounded-lg transition-all outline-none text-sm" />
+            <p class="text-[11px] text-on-surface-variant/60">Leave empty to keep it going until you stop it.</p>
+          </div>
+          <div class="flex flex-col gap-2">
+            <label class="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Due on day</label>
+            <input formControlName="dueDay" type="number" min="1" max="31"
+              class="w-full bg-surface-container-lowest border-b-2 border-outline-variant/20 focus:border-primary-container text-on-surface px-4 py-3 rounded-lg transition-all outline-none text-sm tabular-nums" />
+            <p class="text-[11px] text-on-surface-variant/60">Day of the month it falls due.</p>
+          </div>
+        </div>
+        <p class="text-[11px] text-on-surface-variant/60 -mt-2">
+          This is a monthly commitment, not a payment. Each month it appears in Expenses as due, and you mark it paid when the money goes.
+        </p>
+        } @else {
         <!-- Due date & period -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div class="flex flex-col gap-2">
@@ -100,6 +162,7 @@
             <p class="text-[11px] text-on-surface-variant/60">Which month this belongs to on the expenses page.</p>
           </div>
         </div>
+        }
 
         <!-- Description -->
         <div class="flex flex-col gap-2">
@@ -138,11 +201,12 @@
               Saving…
             } @else {
               <span class="material-symbols-outlined text-lg">check</span>
-              {{ isEdit ? 'Update Expense' : 'Add Expense' }}
+              {{ isEdit ? 'Update Expense' : expenseType === 'recurring' ? 'Set Up Recurring Expense' : 'Add Expense' }}
             }
           </button>
         </div>
       </form>
     </div>
+    }
   </div>
 }

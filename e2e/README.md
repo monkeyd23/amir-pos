@@ -25,7 +25,7 @@ if already running. Postgres must be up with the dev DB seeded
 | `sales.spec.ts` | Frontend | List heading/columns, filter toggle, open detail, return modal. |
 | `customers.spec.ts` | Frontend | List heading/columns/search, open detail. |
 | `inventory.spec.ts` | Frontend | Products list, Add-Product route, stock / transfers / import pages. |
-| `employees.spec.ts` | Frontend | List heading/columns/search, attendance + commissions pages. |
+| `employees.spec.ts` | Frontend | List heading/columns/search, commissions page, retired attendance route. |
 | `settings.spec.ts` | Frontend | Heading + tabs (General/Branches/Users/Integrations), Add Branch. |
 | `modules-extra.spec.ts` | Frontend | Offers, Vendors, Vouchers, Expenses, Accounting (ledger + P&L), Reports, Audit. |
 | `changes-new.spec.ts` | Full | The "Changes NEW" quick-wins: receipt non-returnable flag (§1.2), 2-voucher cap (§6.2b), non-transferable voucher (§6.1c), 180-day expiry (§6.2c). |
