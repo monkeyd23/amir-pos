@@ -5,17 +5,17 @@ import { round2 } from './metrics';
 import type { Tier } from './activity';
 
 /**
- * Dashboard spec §15: the Daily Actionable widget. Five cross-module gaps that
+ * Dashboard spec §15: the Daily Actionable widget. Four cross-module gaps that
  * quietly break Payroll, Expenses and Cash Flow if left unfilled. It only
- * reads the source modules (Employees, Payables, Payroll, Pending Sales, UPI
- * credits) and never keeps a copy; its quick actions write through those
+ * reads the source modules (Employees, Payables, Payroll, Pending Sales) and
+ * never keeps a copy; its quick actions write through those
  * modules' own APIs. It NEVER blocks billing (§15.4): it is a nudge, not a gate.
  */
 
 export type ItemState = 'done' | 'pending' | 'hidden';
 
 export interface ActionableItem {
-  key: 'attendance' | 'expenses' | 'salary' | 'pending_sales' | 'upi';
+  key: 'attendance' | 'expenses' | 'salary' | 'pending_sales';
   state: ItemState;
   tier: Tier;
   label: string;
@@ -197,22 +197,6 @@ export async function dailyActionable(branchId: number, businessDate: string): P
       }
     : { key: 'pending_sales', state: 'done', tier: 'good', label: 'Pending sales to bill: 0', detail: null };
 
-  // Unmatched UPI credits
-  const unmatched = await prisma.upiCredit.aggregate({
-    where: { branchId, status: 'unmatched' },
-    _count: true,
-    _sum: { amount: true },
-  });
-  const upi: ActionableItem = unmatched._count
-    ? {
-        key: 'upi',
-        state: 'pending',
-        tier: 'attention',
-        label: `Unmatched UPI credits: ${unmatched._count}`,
-        detail: `₹${Number(unmatched._sum.amount ?? 0).toLocaleString('en-IN')} no bill explains`,
-      }
-    : { key: 'upi', state: 'done', tier: 'good', label: 'Unmatched UPI credits: 0', detail: null };
-
-  return { items: [attendance, expenses, salary, pendingSales, upi] };
+  return { items: [attendance, expenses, salary, pendingSales] };
 }
 

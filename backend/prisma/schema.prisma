@@ -1116,6 +1116,8 @@ model LoyaltyConfig {
 }
 
 // ─── Accounting ──────────────────────────────────────
+// KAN-13 retired the ledger and journal screens and their API: the shop never
+// posted an entry. The tables stay; expense categories may still name an account.
 
 enum AccType {
   asset
@@ -2012,9 +2014,9 @@ enum UpiCreditStatus {
 }
 
 // Money that actually landed in the shop's UPI account, from the bank or PSP
-// statement (imported, or typed in). Each is matched to the bill or pending
-// sale it paid for; one that matches nothing may be a sale that was never
-// billed, so it stays on the dashboard until someone explains it.
+// statement (imported, or typed in), matched to the bill or pending sale it
+// paid for. KAN-13 retired the import screen, its API and the dashboard item:
+// the shop never imported a statement. The table stays as it was.
 model UpiCredit {
   id                   Int             @id @default(autoincrement())
   branchId             Int

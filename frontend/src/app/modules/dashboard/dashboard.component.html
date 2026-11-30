@@ -530,7 +530,7 @@
                 {{ eodBadge() }}@if (e.status !== 'balanced') { {{ (e.variance < 0 ? -e.variance : e.variance) | inr }}}
               </span>
               @if (e.status === 'over') {
-                <span class="text-[12px] text-on-surface-variant">Cash no bill explains: check pending sales and unmatched payments</span>
+                <span class="text-[12px] text-on-surface-variant">Cash no bill explains: check pending sales</span>
               }
             </button>
           }

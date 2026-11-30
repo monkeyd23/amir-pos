@@ -215,8 +215,6 @@ export class PendingSaleService {
         data: { status: 'finalized', finalizedSaleId: sale.id, finalizedBy: userId, finalizedAt: new Date() },
       });
       if (claimed.count === 0) throw new AppError(`Pending sale ${p.number} was finalised by someone else`, 409);
-      // A UPI credit already matched to this pending sale now points at its bill.
-      await tx.upiCredit.updateMany({ where: { matchedPendingSaleId: p.id }, data: { matchedSaleId: sale.id } });
       await recordAudit(tx, {
         action: 'pending_sale.finalized',
         entityType: 'pending_sale',
@@ -261,10 +259,6 @@ export class PendingSaleService {
           },
         });
       }
-      await tx.upiCredit.updateMany({
-        where: { matchedPendingSaleId: p.id },
-        data: { matchedPendingSaleId: null, status: 'unmatched', matchMethod: null, resolvedBy: null, resolvedAt: null },
-      });
       await recordAudit(tx, {
         action: 'pending_sale.voided',
         entityType: 'pending_sale',
