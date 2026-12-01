@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Payroll &amp; Expenses — User Guide</title>
+<title>Staff Pay, Expenses and Cash Flow: User Guide</title>
 <style>
   @page { size: A4; margin: 16mm 15mm 18mm 15mm; }
 
@@ -125,201 +125,153 @@
 
 <div class="cover">
   <div class="kicker">Sabiha's Ethnic &middot; erp.sabihasethnic.com</div>
-  <h1>Staff Pay &amp; Shop Expenses</h1>
-  <p class="sub">A guide to the three new things in your system — marking attendance, running the month's salary, and keeping track of what the shop owes. Written so you can try each one and check it did the right thing.</p>
+  <h1>Staff Pay, Expenses &amp; Cash Flow</h1>
+  <p class="sub">How salaries, commissions, monthly bills, the floor price and the cash available for stock work in your system. Each section says where to click, what to enter and how to check the result.</p>
   <div class="facts">
     <span><b>For</b> the owner and managers</span>
-    <span><b>Live since</b> 28 August 2026</span>
+    <span><b>Covers</b> the December 2026 update</span>
     <span><b>Time to work through</b> about 30 minutes</span>
   </div>
 </div>
 
 <section>
-  <h2><span class="n">1</span>What is new</h2>
-  <p class="lede">Three screens, and one rule that ties them together.</p>
-
+  <h2><span class="n">1</span>The idea in one page</h2>
+  <p class="lede">Set things up once. The system works out each month from them.</p>
   <table>
-    <thead><tr><th style="width:30mm">Screen</th><th style="width:42mm">Where</th><th>What it is for</th></tr></thead>
-    <tbody>
-      <tr>
-        <td><strong>Attendance</strong></td>
-        <td><span class="path">Employees &rarr; Attendance</span></td>
-        <td>A grid for the whole month. Mark each person present, absent, half-day, late, or on their weekly off.</td>
-      </tr>
-      <tr>
-        <td><strong>Payroll</strong></td>
-        <td><span class="path">Payroll</span><br><span style="font-size:8.2pt;color:var(--mute)">in the left menu</span></td>
-        <td>Works out each person's salary for the month from that attendance, and lets you mark it paid.</td>
-      </tr>
-      <tr>
-        <td><strong>Expenses</strong></td>
-        <td><span class="path">Expenses</span><br><span style="font-size:8.2pt;color:var(--mute)">in the left menu</span></td>
-        <td>Everything the shop owes and has paid this month — rent, electricity, one-off costs, and salaries.</td>
-      </tr>
-    </tbody>
+    <tr><th>What</th><th>Where you set it</th><th>What happens every month</th></tr>
+    <tr><td><strong>Salaries</strong></td><td><span class="path">Employees</span></td><td>Each employee's salary appears in Expenses as &ldquo;Salary &middot; name &middot; month&rdquo;, due by the <strong>5th of the next month</strong>.</td></tr>
+    <tr><td><strong>Additions and deductions</strong></td><td><span class="path">Employees &rarr; salary</span></td><td>Absences, late coming, incentives and the like change that month's salary payable.</td></tr>
+    <tr><td><strong>Recurring expenses</strong></td><td><span class="path">Expenses &rarr; Recurring</span></td><td>Rent, utilities, light bill and so on appear in Expenses every month, due on their own day.</td></tr>
+    <tr><td><strong>One-time expenses</strong></td><td><span class="path">Expenses &rarr; Add Expense</span></td><td>Entered as they happen.</td></tr>
+    <tr><td><strong>Commission</strong></td><td><span class="path">Employees &rarr; Commissions</span></td><td>Worked out from bills, shown day by day, marked paid when you pay it.</td></tr>
   </table>
-
   <div class="box">
-    <div class="t">The rule that ties them together</div>
-    <p><strong>You never type a salary into Expenses.</strong> When you mark a salary paid on the Payroll screen, it appears in Expenses by itself, as <em>Salary &ndash; [Name] &ndash; [Month]</em>. It is locked there on purpose: if the amount is wrong, you fix the attendance and the figure follows. That way the same wage can never be recorded twice.</p>
+    <div class="t">Commitment is not payment</div>
+    <p>A <strong>commitment</strong> is what the month will cost (salaries plus recurring bills). A <strong>payment</strong> is money that has actually gone out. The system always shows the two side by side and never mixes them up. Nothing is marked paid until you mark it.</p>
+  </div>
+  <div class="box">
+    <div class="t">Only active employees count</div>
+    <p>Once an employee is disabled, their salary stops after their last working day and their commission stops counting anywhere: not on the Commissions page, not in the month's figures, not in Cash Flow. Their past records stay as history.</p>
   </div>
 </section>
 
 <section>
-  <h2><span class="n">2</span>First, set up each person's pay</h2>
-  <p class="lede">Do this once per employee. Until it is done, the Payroll screen will show them as “not set up”.</p>
+  <h2><span class="n">2</span>Employees and salaries</h2>
+  <p class="lede">A fixed monthly salary or a per-day rate, a joining date and, when they leave, a last working day.</p>
 
+  <h3>Set or change a salary</h3>
   <ol class="steps">
-    <li>Go to <span class="path">Employees</span> and click a name, then <strong>Edit</strong>.</li>
-    <li>Fill in the <strong>joining date</strong>. Days before it are never counted against anyone.</li>
-    <li>Choose how they are paid:
-      <ul>
-        <li><strong>Fixed monthly</strong> — they get the same amount each month. Enter the monthly amount, <em>and</em> a per-day rate. The per-day rate is used only to work out what a missed day costs.</li>
-        <li><strong>Daily wage</strong> — they are paid for the days they work. Enter just the per-day rate.</li>
-      </ul>
-    </li>
-    <li>Pick their <strong>weekly off day</strong> (for example Tuesday).</li>
+    <li>Open <span class="path">Employees</span> and click the employee.</li>
+    <li>Pick <strong>Fixed monthly salary</strong> or <strong>Per-day salary rate</strong> and enter the amount.</li>
+    <li>When you change a salary, choose the month it <strong>applies from</strong>. Earlier months keep the salary they had, so nothing already worked out moves.</li>
     <li>Save.</li>
   </ol>
+  <p>A month the employee joined or left in is counted by calendar days: joining on the 16th of a 30-day month counts 15 days.</p>
 
-  <div class="box warn">
-    <div class="t">Why the per-day rate is typed in, not calculated</div>
-    <p>The system does not divide the monthly salary by the number of days in the month. If it did, one absent day would cost more in February than in March. You set the rate, so a missed day always costs the same.</p>
-  </div>
-
-  <h3>While you are there: check the expense categories</h3>
-  <p>Go to <span class="path">Expenses &rarr; Categories</span>. <strong>Rent</strong> and <strong>Utilities</strong> are already set to appear every month, due on the 5th and the 10th. Open each one and put in the usual amount, so it is filled in for you each month. You can still change the amount on the day you pay it.</p>
-  <p><strong>Salaries</strong> is marked system-managed. You cannot enter into it by hand — that is what the Payroll screen is for.</p>
-</section>
-
-<section class="page-break">
-  <h2><span class="n">3</span>Every day: mark attendance</h2>
-  <p class="lede">Employees &rarr; Attendance. Staff down the side, days of the month across the top.</p>
-
-  <p>Click a person's box for a day to change it. Clicking again moves to the next option, so you can tap through to what you want. There is also a <strong>mark everyone present</strong> button for a day — usually faster, because most days only one or two people are exceptions.</p>
-
-  <table>
-    <thead><tr><th style="width:38mm">Mark</th><th>What it means for the pay</th></tr></thead>
-    <tbody>
-      <tr><td><strong>Present</strong></td><td>A normal working day. Full pay.</td></tr>
-      <tr><td><strong>Absent</strong></td><td>One day's pay is deducted, at the per-day rate you set.</td></tr>
-      <tr><td><strong>Half-day</strong></td><td>Half a day's pay is deducted.</td></tr>
-      <tr><td><strong>Late</strong></td><td><strong>Paid in full.</strong> It is recorded so you can see who is repeatedly late, but nothing is deducted automatically.</td></tr>
-      <tr><td><strong>Paid weekly off</strong></td><td>Their rest day, paid.</td></tr>
-    </tbody>
-  </table>
-
-  <h3>Docking money for something specific</h3>
-  <p>Any day can carry a <strong>deduction</strong> with a short note — say <span class="rupee">₹100</span> for turning up late three times in a week. It is separate from the day's mark, so you can dock a day the person was fully present. The note is there so that in three months you still know why.</p>
-
-  <div class="box">
-    <div class="t">A day nobody marked</div>
-    <p>For someone on a <strong>fixed monthly</strong> salary, an unmarked day costs them nothing — you only record the exceptions.</p>
-    <p>For someone on a <strong>daily wage</strong>, an unmarked day is not paid, because pay is built up from the days you marked.</p>
-    <p>The Payroll screen warns you <em>“N days unmarked”</em> before you pay anyone, so a forgotten week cannot slip through.</p>
-  </div>
-</section>
-
-<section>
-  <h2><span class="n">4</span>End of the month: run the salary</h2>
-  <p class="lede">Payroll in the left menu. Pick the month at the top.</p>
-
+  <h3>Disable an employee who has left</h3>
   <ol class="steps">
-    <li>Look down the list. Every active person shows their days and what they are owed. Deal with any <strong>“days unmarked”</strong> warning first.</li>
-    <li>Click a person to see the working: the base, what came off for absences and half-days, any deductions you added, and the final figure.</li>
-    <li>Press <strong>Finalise</strong>. This freezes the month — attendance for that person can no longer be edited, and the salary appears in Expenses as <strong>due</strong>.</li>
-    <li>When you actually hand over the money, press <strong>Pay</strong>, choose how you paid (cash, UPI, card, bank, cheque) and the date.</li>
+    <li>In <span class="path">Employees</span>, click the <strong>disable</strong> icon on their row.</li>
+    <li>Enter their <strong>last working day</strong> (it starts as today) and click <strong>Disable</strong>.</li>
   </ol>
-
-  <div class="box">
-    <div class="t">Made a mistake?</div>
-    <p>Before you have paid: the owner can <strong>Reopen</strong> the month, which unlocks attendance and removes the amount from Expenses. After you have paid, reopening is refused — the payment has to be dealt with first, so the books cannot quietly change under a payment that already happened.</p>
-  </div>
-
-  <h3>What the numbers should come to</h3>
-  <table>
-    <thead><tr><th>Person</th><th>Paid</th><th class="num">Rate</th><th>That month</th><th class="num">They get</th></tr></thead>
-    <tbody>
-      <tr><td>Ramesh</td><td>Fixed monthly</td><td class="num"><span class="rupee">₹18,000</span><br><span style="color:var(--mute);font-size:8.4pt">₹700/day</span></td><td>2 days absent, 1 half-day, <span class="rupee">₹100</span> deduction</td><td class="num"><strong><span class="rupee">₹16,150</span></strong></td></tr>
-      <tr><td>Sunita</td><td>Fixed monthly</td><td class="num"><span class="rupee">₹15,000</span><br><span style="color:var(--mute);font-size:8.4pt">₹580/day</span></td><td>A clean month</td><td class="num"><strong><span class="rupee">₹15,000</span></strong></td></tr>
-      <tr><td>Arif</td><td>Daily wage</td><td class="num"><span class="rupee">₹600</span>/day</td><td>24 present, 2 half-days, 4 paid offs</td><td class="num"><strong><span class="rupee">₹17,400</span></strong></td></tr>
-    </tbody>
-  </table>
-  <p style="font-size:8.6pt;color:var(--mute)">Ramesh: 18,000 &minus; (2 &times; 700) &minus; 350 &minus; 100. Sunita gets the full amount whether the month has 28 days or 31. Arif: (24 + 1 + 4) &times; 600.</p>
-
+  <p>The date is kept and shown on the <strong>Inactive</strong> tab under <em>Last day</em>. Salary for their last month is counted up to that day and stays payable in Expenses as the final settlement. Any later month is cancelled. Switching them back on clears the date.</p>
   <div class="box warn">
-    <div class="t">Pay never goes below zero</div>
-    <p>If deductions somehow come to more than the salary, the amount paid is <span class="rupee">₹0</span> and the screen tells you how much was left un-recovered. Nothing is silently carried into next month — chasing it is your decision, not the system's.</p>
+    <div class="t">Do this the day someone leaves</div>
+    <p>An employee left active keeps getting a salary every month, in Expenses, in the floor price and in Cash Flow.</p>
   </div>
+
+  <h3>Additions and deductions</h3>
+  <ol class="steps">
+    <li>In <span class="path">Employees</span>, click the salary amount on the employee's row.</li>
+    <li>Add a <strong>deduction</strong> (Absent, Unpaid Leave, Late Coming, Penalty, Other) or an <strong>addition</strong> (Incentive, Additional Benefit, Other), with the date and amount.</li>
+    <li>Paid Leave can be recorded for the record; it deducts nothing unless you type an amount.</li>
+  </ol>
+  <p><strong>Net payable = salary + additions &minus; deductions.</strong> Example: &#8377;15,000 + &#8377;500 &minus; &#8377;200 &minus; &#8377;500 = <span class="rupee">&#8377;14,800</span>. That month's salary row in Expenses moves to match straight away.</p>
+  <p>Once any money is paid against a month's salary, that month is locked: further additions or deductions for it are refused, so the books never change under a payment.</p>
 </section>
 
 <section class="page-break">
-  <h2><span class="n">5</span>Expenses: what the shop owes</h2>
-  <p class="lede">Expenses in the left menu. One month at a time.</p>
+  <h2><span class="n">3</span>Expenses</h2>
+  <p class="lede">One screen for everything the shop owes: salaries, recurring bills, one-time spend and approved commission.</p>
 
-  <p>The screen has two halves. <strong>Due</strong> is what is still owed, oldest first. <strong>Paid</strong> is what has been settled, with the method and date. Rent and Utilities appear on their own at the start of each month with the amount you set; you change the figure if this month is different, then mark it paid.</p>
+  <h3>Recurring expenses</h3>
+  <ol class="steps">
+    <li><span class="path">Expenses &rarr; Add Expense</span>, choose <strong>Recurring</strong>.</li>
+    <li>Enter the name, amount, category, first month and the <strong>day it is due</strong>.</li>
+    <li>Choose <strong>Paid in</strong>: <em>the same month</em>, or <em>the following month</em> for bills paid in arrears. Rent is paid in arrears: November's rent is due by 5 December.</li>
+  </ol>
+  <p>To change an amount, open the expense under <span class="path">Expenses &rarr; Recurring</span>, enter the new amount and the month it starts from. Earlier months and any month already paid keep their figure. Set a <strong>last month</strong> to stop an expense.</p>
+  <p>If one month's bill is different (a higher electricity bill, say), edit that month's entry in Expenses. That month's figure follows your edit; later months keep the usual amount.</p>
 
-  <ul>
-    <li><strong>A one-off cost</strong> — repairs, courier, tea for the shop — use <strong>Add expense</strong>. Choosing a category is optional.</li>
-    <li><strong>Paying only part of a bill</strong> is fine. Enter what you actually paid; the entry shows what is still outstanding.</li>
-    <li><strong>Salary rows</strong> appear by themselves and cannot be edited here. Correct them on the Payroll screen.</li>
-  </ul>
+  <h3>When things fall due</h3>
+  <table>
+    <tr><th>Item</th><th>For the month of November, due by</th></tr>
+    <tr><td>Salaries</td><td>5 December</td></tr>
+    <tr><td>Rent (paid in the following month)</td><td>5 December</td></tr>
+    <tr><td>A bill paid in the same month, due day 10</td><td>10 November</td></tr>
+  </table>
 
-  <div class="box good">
-    <div class="t">Cash paid from the till</div>
-    <p>If you pay an expense in <strong>cash</strong>, that money left the drawer, so the system now expects that much less when you count the till at closing. Without this, paying the rent in cash would have looked like a shortfall at the end of the day. Cash, UPI and card are still counted separately, as before.</p>
+  <h3>The month page</h3>
+  <p>The top panel of <span class="path">Expenses</span> shows, for the month: the <strong>fixed commitment</strong> (salaries + recurring), <strong>salaries payable</strong> after additions and deductions, <strong>fixed paid</strong>, <strong>one-time expenses</strong> and <strong>commission</strong> earned by active employees. <em>Show breakdown</em> lists every salary and bill with its due date. Below it, each entry is marked paid when the money goes.</p>
+  <div class="box warn">
+    <div class="t">Old entries from before this update</div>
+    <p>Entries left unpaid from August to October (rent, light bill, one salary) still show as owed and count in Cash Flow. Mark them paid, or cancel them if they were settled outside the system.</p>
   </div>
 </section>
 
 <section>
-  <h2><span class="n">6</span>Try it and check it</h2>
-  <p class="lede">Work down this list. The right-hand column is what should happen — if it does not, note it and send it back.</p>
+  <h2><span class="n">4</span>Commissions</h2>
+  <p class="lede">One row per day, one column per active employee.</p>
+  <ol class="steps">
+    <li>Open <span class="path">Employees &rarr; Commissions</span>. Use the arrows to change month.</li>
+    <li>Click <strong>Calculate</strong> to work out the month's commission from its bills. Days already paid are left as they were.</li>
+    <li>Click a <strong>date</strong> to see that day's bills, rate and commission. Click it again to close it.</li>
+    <li>Mark paid one bill, a whole day (<strong>Mark day paid</strong>), or one person's whole month (<strong>Pay &#8377;&hellip;</strong> under their column).</li>
+  </ol>
+  <p>Paid commission is added to Expenses as &ldquo;Commission &middot; name &middot; month&rdquo;. Disabled employees do not appear.</p>
+</section>
 
+<section class="page-break">
+  <h2><span class="n">5</span>Floor price</h2>
+  <p class="lede">The lowest price an article should sell at so the month's fixed costs are covered.</p>
+  <p><strong>Floor = landing cost + (monthly fixed expenses &divide; expected articles sold in a month) + variable cost per article</strong>, rounded up to the next &#8377;5.</p>
+  <ol class="steps">
+    <li>Open <span class="path">Floor Price</span>.</li>
+    <li>Enter how many articles you expect to sell in a month (until you do, the last 30 days of sales are used) and any variable cost per article (packaging, card charges).</li>
+    <li>The list shows each article's floor and flags those priced below it.</li>
+  </ol>
+  <p>The billing screen shows the same floor on every line: green at or above it, amber below it but above landing cost, red below landing cost. It is guidance only and never stops a sale. Hiring, disabling an employee or changing a bill moves every floor at once.</p>
+</section>
+
+<section>
+  <h2><span class="n">6</span>Cash flow</h2>
+  <p class="lede">How much cash is safely free to buy new stock.</p>
+  <p><strong>Available for stock = cash in hand + cash in bank &minus; upcoming expense reserve &minus; outstanding payables &minus; your additional reserve.</strong></p>
+  <table>
+    <tr><th>Line</th><th>What it holds</th></tr>
+    <tr><td>Cash in hand, cash in bank</td><td>What you enter under <em>Update cash balances</em>. Each update is kept.</td></tr>
+    <tr><td>Upcoming expense reserve</td><td>Every salary and recurring bill still unpaid that falls due from today to the end of the month you reserve up to (this month plus the next month, by default). On 1 December this includes November's salaries and rent, due 5 December.</td></tr>
+    <tr><td>Outstanding payables</td><td>Salaries and bills <strong>past</strong> their due date, one-time expenses due, commission approved but unpaid, commission earned by active employees but not yet approved, and vendor credit.</td></tr>
+    <tr><td>Additional reserve</td><td>An amount you always want to keep back (owner only).</td></tr>
+    <tr><td>Inventory value</td><td>Shown at landing cost for reference. It is not cash, so it is never added.</td></tr>
+  </table>
+  <p>A month you cancelled in Expenses is not held back. Nothing is counted twice: a bill is either upcoming or overdue, never both.</p>
+</section>
+
+<section>
+  <h2><span class="n">7</span>Check it yourself</h2>
+  <p class="lede">Ten minutes on the staging site before trusting it with real money.</p>
   <table class="check">
-    <thead><tr><th></th><th style="width:78mm">Do this</th><th>You should see</th></tr></thead>
-    <tbody>
-      <tr><td><span class="tick"></span></td><td>Set up one employee on <strong>fixed monthly</strong> pay and one on <strong>daily wage</strong>.</td><td>Both save, and stop showing as “not set up” on Payroll.</td></tr>
-      <tr><td><span class="tick"></span></td><td>Open the attendance grid and mark a few days for each of them.</td><td>The grid saves as you click. The month scrolls sideways without the whole page moving.</td></tr>
-      <tr><td><span class="tick"></span></td><td>Mark somebody <strong>Late</strong>.</td><td><span class="expect">Nothing is deducted.</span> The late count goes up by one.</td></tr>
-      <tr><td><span class="tick"></span></td><td>Put a <span class="rupee">₹100</span> deduction with a note on a day they were present.</td><td>Their pay drops by exactly <span class="rupee">₹100</span> and the note is saved.</td></tr>
-      <tr><td><span class="tick"></span></td><td>Try to mark a day <em>before</em> someone's joining date.</td><td>It will not let you.</td></tr>
-      <tr><td><span class="tick"></span></td><td>Leave a few days in the middle of the month unmarked, then open Payroll.</td><td>A clear <strong>“days unmarked”</strong> warning against that person.</td></tr>
-      <tr><td><span class="tick"></span></td><td>Open one person's payroll detail and check the sum by hand.</td><td>The workings add up to the final figure, line by line.</td></tr>
-      <tr><td><span class="tick"></span></td><td>Press <strong>Finalise</strong>, then go to <span class="path">Expenses</span>.</td><td><span class="expect">A “Salary &ndash; [Name] &ndash; [Month]” row sitting in Due,</span> which you cannot edit there.</td></tr>
-      <tr><td><span class="tick"></span></td><td>Go back and try to change that person's attendance for the month.</td><td>It is locked.</td></tr>
-      <tr><td><span class="tick"></span></td><td>Press <strong>Pay</strong>, choose cash.</td><td>The row moves to Paid with the method and date.</td></tr>
-      <tr><td><span class="tick"></span></td><td><strong>Press Pay twice quickly</strong>, or double-click it.</td><td><span class="expect">Only one payment is recorded.</span> Never two.</td></tr>
-      <tr><td><span class="tick"></span></td><td>Add a one-off expense of <span class="rupee">₹500</span> and pay only <span class="rupee">₹200</span> of it.</td><td>It stays in Due showing <span class="rupee">₹300</span> still outstanding.</td></tr>
-      <tr><td><span class="tick"></span></td><td>Open the Expenses screen for the same month twice.</td><td>Rent and Utilities appear <span class="expect">once, not twice.</span></td></tr>
-      <tr><td><span class="tick"></span></td><td>Change the Rent amount, then reload the page.</td><td>Your amount is kept, not reset.</td></tr>
-      <tr><td><span class="tick"></span></td><td>Pay an expense in <strong>cash</strong>, then close the till for the day.</td><td>Expected cash is lower by that amount, so your count still matches.</td></tr>
-      <tr><td><span class="tick"></span></td><td>Log in as a <strong>cashier</strong> and look at the menu.</td><td><span class="expect">No Payroll, no Expenses, no salary figures anywhere.</span></td></tr>
-    </tbody>
+    <tr><th></th><th>Do this</th><th>Expect</th></tr>
+    <tr><td><span class="tick"></span></td><td>Disable a test employee with a last working day of the 15th.</td><td class="expect">Inactive tab shows the date; that month's salary is half; next month has none.</td></tr>
+    <tr><td><span class="tick"></span></td><td>Add a &#8377;500 deduction to an active employee.</td><td class="expect">Their salary row in Expenses drops by &#8377;500.</td></tr>
+    <tr><td><span class="tick"></span></td><td>Open Expenses &rarr; Recurring.</td><td class="expect">Rent, utilities and light bill add up to the monthly recurring you expect.</td></tr>
+    <tr><td><span class="tick"></span></td><td>Open last month in Expenses, Show breakdown.</td><td class="expect">Salaries and rent are due on the 5th of this month.</td></tr>
+    <tr><td><span class="tick"></span></td><td>Open Commissions and click a date.</td><td class="expect">That day's bills, active employees only.</td></tr>
+    <tr><td><span class="tick"></span></td><td>Enter cash balances in Cash Flow.</td><td class="expect">The available figure equals cash minus the three deductions shown.</td></tr>
   </table>
 </section>
 
-<section>
-  <h2><span class="n">7</span>Worth knowing</h2>
-  <p class="lede">Honest notes about what this does and does not do yet.</p>
-
-  <ul>
-    <li><strong>Commission is separate from salary.</strong> You still pay it on the Commissions screen. It now also shows up in Expenses as <em>Commission &ndash; [Name] &ndash; [Month]</em>, so the total staff cost for a month is complete.</li>
-    <li><strong>Nothing was carried over from the old expense screen.</strong> It never actually saved anything — every attempt failed silently — so there was no history to bring across. You are starting clean.</li>
-    <li><strong>Approving expenses is gone.</strong> There is only owed and paid now. The old approve step had no button anywhere, so nothing was ever approved through it.</li>
-    <li><strong>Somebody who leaves</strong> still appears on the payroll list for the months they worked, so their last salary does not get missed.</li>
-    <li><strong>Not built yet:</strong> a single cash-flow screen showing everything owed — expenses, salaries, vendor credit and voucher balances — in one place. The figures are all being recorded correctly for it; only the screen is missing.</li>
-    <li><strong>Also not built yet:</strong> the till-closing screen subtracts cash you paid out, but does not yet show it to you as its own line. The number is right; it is just not itemised on screen.</li>
-  </ul>
-
-  <div class="box">
-    <div class="t">If something looks wrong</div>
-    <p>Note the screen, what you did, what you expected, and what you got — a photo of the screen is ideal. Anything involving an amount is worth reporting straight away, even if it looks small.</p>
-  </div>
-</section>
-
-<div class="foot">
-  Sabiha's Ethnic ERP &middot; Staff pay &amp; shop expenses &middot; Guide prepared 28 August 2026 &middot; Live at erp.sabihasethnic.com
-</div>
+<div class="foot">Sabiha's Ethnic &middot; Staff Pay, Expenses &amp; Cash Flow &middot; December 2026</div>
 
 </body>
 </html>

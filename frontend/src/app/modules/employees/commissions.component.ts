@@ -1,173 +1,99 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
-import { formatIstDate } from '@clothing-erp/shared';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
-import { RouterModule } from '@angular/router';
+import { ActivatedRoute, RouterModule } from '@angular/router';
 import { Subject, takeUntil } from 'rxjs';
 import { ApiService } from '../../core/services/api.service';
 import { NotificationService } from '../../core/services/notification.service';
+import { inr, shortMonth } from '../../shared/money';
 
-interface CommissionRecord {
+interface Bill {
   id: number;
-  // The API only embeds `user` when the relation is included — every consumer
-  // already guards with `?.`, so the type says so too (kills NG8107 warnings).
-  user?: {
-    id: number;
-    firstName: string;
-    lastName: string;
-    role?: string;
-  };
-  sale?: {
-    id: number;
-    saleNumber: string;
-    totalAmount: number;
-    total?: number;
-    // Actual bill date — what the Date column should show.
-    businessDate?: string | null;
-    createdAt?: string;
-  };
+  userId: number;
   amount: number;
   rate: number;
   status: string;
-  createdAt: string;
+  saleId: number;
+  saleNumber: string;
+  saleTotal: number;
 }
 
-interface Employee {
+interface Day {
+  date: string;
+  total: number;
+  pending: number;
+  paid: number;
+  byUser: Record<string, number>;
+  bills: Bill[];
+}
+
+interface Earner {
   id: number;
-  firstName: string;
-  lastName: string;
-}
-
-interface CommissionTotals {
+  name: string;
   total: number;
   pending: number;
   paid: number;
 }
 
-interface ApiResponse<T> {
-  success: boolean;
-  data: T;
-  meta?: { total: number; page: number; limit: number; totals?: CommissionTotals };
+interface MonthData {
+  month: string;
+  employees: Earner[];
+  days: Day[];
+  totals: { total: number; pending: number; paid: number };
 }
 
+const istYmd = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+
+function addMonths(month: string, n: number): string {
+  const [y, m] = month.split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+function lastDay(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
+}
+
+/**
+ * KAN-12 review: commission day by day for one month, active employees only.
+ * One row per trading day with what each person earned; a click opens that
+ * day's bills. Calculating and paying use the existing commission endpoints.
+ */
 @Component({
   selector: 'app-commissions',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, RouterModule],
   templateUrl: './commissions.component.html',
 })
 export class CommissionsComponent implements OnInit, OnDestroy {
   private destroy$ = new Subject<void>();
 
-  records: CommissionRecord[] = [];
-  employees: Employee[] = [];
+  readonly thisMonth = istYmd().slice(0, 7);
+  month = this.thisMonth;
+  data: MonthData | null = null;
   loading = true;
-  payingId: number | null = null;
   calculating = false;
-  bulkPaying = false;
+  busy = false;
+  open = new Set<string>();
   commissionMode: 'item_level' | 'bill_level' = 'item_level';
 
-  // Filters
-  filterStatus = '';
-  filterEmployeeId = '';
-  filterStartDate = '';
-  filterEndDate = '';
-
-  // Calculate commission date range
-  calcStartDate = '';
-  calcEndDate = '';
-
-  page = 1;
-  limit = 20;
-  total = 0;
-
-  // Money KPIs across the WHOLE filtered set (from meta), not just the current page.
-  totals: CommissionTotals = { total: 0, pending: 0, paid: 0 };
+  readonly inr = inr;
+  readonly monthLabel = shortMonth;
 
   constructor(
     private api: ApiService,
-    private notify: NotificationService
+    private notify: NotificationService,
+    private route: ActivatedRoute
   ) {}
 
   ngOnInit(): void {
-    this.loadEmployees();
-    this.loadCommissions();
-    this.loadCommissionMode();
-
-    // Default calc date range to current month
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    this.calcStartDate = `${y}-${m}-01`;
-    this.calcEndDate = `${y}-${m}-${String(new Date(y, now.getMonth() + 1, 0).getDate()).padStart(2, '0')}`;
-    this.payStartDate = this.calcStartDate;
-    this.payEndDate = this.calcEndDate;
-  }
-
-  loadCommissionMode(): void {
+    const asked = this.route.snapshot.queryParamMap.get('month');
+    if (asked && /^\d{4}-(0[1-9]|1[0-2])$/.test(asked) && asked <= this.thisMonth) this.month = asked;
     this.api
       .get<any>('/settings/commission-mode')
       .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: (res: any) => {
-          this.commissionMode = res.data?.commissionMode ?? 'item_level';
-        },
-      });
-  }
-
-  calculateCommissions(): void {
-    if (this.calculating || !this.calcStartDate || !this.calcEndDate) return;
-    this.calculating = true;
-    this.api
-      .get<any>('/employees/commissions/calculate', {
-        startDate: this.calcStartDate,
-        endDate: this.calcEndDate,
-      })
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: (res: any) => {
-          this.calculating = false;
-          const d = res.data;
-          const parts = [`${d.created} commission(s) recalculated`];
-          if (d.skipped) parts.push(`${d.skipped} left as-is (already paid)`);
-          this.notify.success(`${parts.join(', ')} (mode: ${d.mode})`);
-          this.loadCommissions();
-        },
-        error: () => {
-          this.calculating = false;
-        },
-      });
-  }
-
-  // Bulk pay date range (defaults to same as calc range)
-  payStartDate = '';
-  payEndDate = '';
-  payEmployeeId: string = '';
-
-  bulkPay(): void {
-    if (this.bulkPaying || !this.payStartDate || !this.payEndDate) return;
-    if (!confirm('Mark all pending commissions in this date range as paid?')) return;
-
-    this.bulkPaying = true;
-    const body: any = {
-      startDate: this.payStartDate,
-      endDate: this.payEndDate,
-    };
-    if (this.payEmployeeId) body.userId = parseInt(this.payEmployeeId, 10);
-
-    this.api
-      .post<any>('/employees/commissions/pay-bulk', body)
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: (res: any) => {
-          this.bulkPaying = false;
-          this.notify.success(res.message || 'Commissions paid');
-          this.loadCommissions();
-        },
-        error: () => {
-          this.bulkPaying = false;
-        },
-      });
+      .subscribe({ next: (res: any) => (this.commissionMode = res.data?.commissionMode ?? 'item_level') });
+    this.load();
   }
 
   ngOnDestroy(): void {
@@ -175,183 +101,125 @@ export class CommissionsComponent implements OnInit, OnDestroy {
     this.destroy$.complete();
   }
 
-  loadEmployees(): void {
+  load(): void {
+    this.loading = !this.data;
     this.api
-      .get<ApiResponse<Employee[]>>('/employees', { limit: 200 })
+      .get<any>('/employees/commissions/days', { month: this.month })
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: (res) => {
-          this.employees = res.data || [];
-        },
-        error: () => {
-          // Silently fail — dropdown just won't have options
-        },
-      });
-  }
-
-  // §9.2 — commission statement (original → deductions → net per employee).
-  statement: { userId: number; name: string; original: number; deductions: number; net: number }[] = [];
-
-  private loadStatement(): void {
-    const sd = this.filterStartDate || '2020-01-01';
-    const ed = this.filterEndDate || new Date().toISOString().split('T')[0];
-    this.api
-      .get<ApiResponse<{ rows: any[] }>>('/employees/commissions/statement', { startDate: sd, endDate: ed })
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: (res) => (this.statement = res?.data?.rows ?? []),
-        error: () => (this.statement = []),
-      });
-  }
-
-  loadCommissions(): void {
-    this.loadStatement();
-    this.loading = true;
-    const params: any = {
-      page: this.page,
-      limit: this.limit,
-    };
-    if (this.filterStatus) params.status = this.filterStatus;
-    if (this.filterEmployeeId) params.userId = this.filterEmployeeId;
-    if (this.filterStartDate) params.startDate = this.filterStartDate;
-    if (this.filterEndDate) params.endDate = this.filterEndDate;
-
-    this.api
-      .get<ApiResponse<CommissionRecord[]>>('/employees/commissions', params)
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: (res) => {
-          this.records = res.data || [];
-          this.total = res.meta?.total ?? this.records.length;
-          this.totals = res.meta?.totals ?? { total: 0, pending: 0, paid: 0 };
+          this.data = res.data;
           this.loading = false;
         },
-        error: () => {
+        error: (err) => {
           this.loading = false;
-          this.records = [];
-          this.notify.error('Failed to load commissions');
+          this.notify.error(err.error?.error || 'Could not load commissions');
         },
       });
   }
 
-  onFilterChange(): void {
-    this.page = 1;
-    this.loadCommissions();
+  step(n: number): void {
+    const next = addMonths(this.month, n);
+    if (next > this.thisMonth) return;
+    this.month = next;
+    this.open.clear();
+    this.load();
   }
 
-  clearFilters(): void {
-    this.filterStatus = '';
-    this.filterEmployeeId = '';
-    this.filterStartDate = '';
-    this.filterEndDate = '';
-    this.page = 1;
-    this.loadCommissions();
+  toggle(date: string): void {
+    if (this.open.has(date)) this.open.delete(date);
+    else this.open.add(date);
   }
 
-  get hasActiveFilters(): boolean {
-    return !!(this.filterStatus || this.filterEmployeeId || this.filterStartDate || this.filterEndDate);
+  nameOf(userId: number): string {
+    return this.data?.employees.find((e) => e.id === userId)?.name ?? '';
   }
 
-  markAsPaid(record: CommissionRecord): void {
-    if (this.payingId) return;
-    this.payingId = record.id;
+  /** "Mon 02" for a date in the month on screen. */
+  dayLabel(date: string): string {
+    const d = new Date(`${date}T00:00:00Z`);
+    const weekday = d.toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' });
+    return `${date.slice(8, 10)}-${date.slice(5, 7)}-${date.slice(0, 4)} · ${weekday}`;
+  }
 
+  statusOf(x: { pending: number; paid: number }): 'paid' | 'pending' | 'part' {
+    if (x.pending <= 0.005) return 'paid';
+    return x.paid > 0.005 ? 'part' : 'pending';
+  }
+
+  /** Re-run the commission calculation over this month (to today for the current one). */
+  calculate(): void {
+    if (this.calculating) return;
+    const today = istYmd();
+    const end = lastDay(this.month) < today ? lastDay(this.month) : today;
+    this.calculating = true;
     this.api
-      .put<ApiResponse<CommissionRecord>>(`/employees/commissions/${record.id}/pay`, {})
+      .get<any>('/employees/commissions/calculate', { startDate: `${this.month}-01`, endDate: end })
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (res: any) => {
+          this.calculating = false;
+          const d = res.data;
+          const parts = [`${d.created} commission${d.created === 1 ? '' : 's'} worked out`];
+          if (d.skipped) parts.push(`${d.skipped} already paid left as they were`);
+          this.notify.success(parts.join(', '));
+          this.load();
+        },
+        error: (err) => {
+          this.calculating = false;
+          this.notify.error(err.error?.error || 'Could not calculate commissions');
+        },
+      });
+  }
+
+  /** Mark one person's pending commission for the whole month as paid. */
+  payEmployee(e: Earner): void {
+    if (this.busy || e.pending <= 0) return;
+    if (!confirm(`Mark ${inr(e.pending)} of ${this.monthLabel(this.month)} commission for ${e.name} as paid?`)) return;
+    this.payRange(`${this.month}-01`, lastDay(this.month), e.id);
+  }
+
+  /** Mark every active employee's pending commission for one day as paid. */
+  payDay(day: Day): void {
+    if (this.busy || day.pending <= 0) return;
+    if (!confirm(`Mark ${inr(day.pending)} commission for ${this.dayLabel(day.date)} as paid?`)) return;
+    this.payRange(day.date, day.date);
+  }
+
+  private payRange(startDate: string, endDate: string, userId?: number): void {
+    this.busy = true;
+    this.api
+      .post<any>('/employees/commissions/pay-bulk', { startDate, endDate, activeOnly: true, ...(userId ? { userId } : {}) })
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (res: any) => {
+          this.busy = false;
+          this.notify.success(res.message || 'Commission marked as paid');
+          this.load();
+        },
+        error: (err) => {
+          this.busy = false;
+          this.notify.error(err.error?.error || 'Could not mark commission as paid');
+        },
+      });
+  }
+
+  payBill(bill: Bill): void {
+    if (this.busy) return;
+    this.busy = true;
+    this.api
+      .put<any>(`/employees/commissions/${bill.id}/pay`, {})
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: () => {
-          this.payingId = null;
-          this.notify.success(
-            `Commission for ${record.user?.firstName} ${record.user?.lastName} marked as paid`
-          );
-          this.loadCommissions();
+          this.busy = false;
+          this.notify.success(`Commission on ${bill.saleNumber} marked as paid`);
+          this.load();
         },
         error: (err) => {
-          this.payingId = null;
-          const msg = err.error?.error || err.error?.message || 'Failed to mark commission as paid';
-          this.notify.error(msg);
+          this.busy = false;
+          this.notify.error(err.error?.error || 'Could not mark commission as paid');
         },
       });
-  }
-
-  // KPIs come from meta.totals (whole filtered set), NOT this.records (one page) —
-  // otherwise the cards show only the current page's subtotal and disagree with the
-  // record count and the commission statement.
-  get totalCommissions(): number {
-    return Number(this.totals.total || 0);
-  }
-
-  get pendingCommissions(): number {
-    return Number(this.totals.pending || 0);
-  }
-
-  get paidCommissions(): number {
-    return Number(this.totals.paid || 0);
-  }
-
-  getSaleTotal(record: CommissionRecord): number | null {
-    const v = record.sale?.totalAmount ?? record.sale?.total;
-    return v != null ? Number(v) : null;
-  }
-
-  /** The bill's actual date (business date, else when the sale was created).
-   *  Falls back to the commission row's createdAt only if the sale is missing.
-   *  NOTE: do NOT use commission.createdAt here — that is when the calc run
-   *  inserted the row (often days after the bill), which made every row show
-   *  the same date. */
-  getSaleDate(record: CommissionRecord): string {
-    return record.sale?.businessDate || record.sale?.createdAt || record.createdAt;
-  }
-
-  getStatusClasses(status: string): string {
-    switch (status?.toLowerCase()) {
-      case 'paid':
-        return 'bg-green-500/10 text-green-400';
-      case 'pending':
-        return 'bg-yellow-500/10 text-yellow-400';
-      case 'cancelled':
-        return 'bg-red-500/10 text-red-400';
-      default:
-        return 'bg-surface-variant/30 text-on-surface-variant';
-    }
-  }
-
-  formatStatus(status: string): string {
-    return status
-      .split('_')
-      .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
-      .join(' ');
-  }
-
-  formatCurrency(value: number): string {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    }).format(value);
-  }
-
-  formatDate(dateStr: string): string {
-    return formatIstDate(dateStr);
-  }
-
-  get totalPages(): number {
-    return Math.ceil(this.total / this.limit);
-  }
-
-  prevPage(): void {
-    if (this.page > 1) {
-      this.page--;
-      this.loadCommissions();
-    }
-  }
-
-  nextPage(): void {
-    if (this.page < this.totalPages) {
-      this.page++;
-      this.loadCommissions();
-    }
   }
 }

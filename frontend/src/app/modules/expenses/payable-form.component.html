@@ -138,7 +138,15 @@
             <p class="text-[11px] text-on-surface-variant/60">Day of the month it falls due.</p>
           </div>
         </div>
-        <p class="text-[11px] text-on-surface-variant/60 -mt-2">
+        <div class="flex flex-col gap-2 -mt-2">
+          <label class="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Paid in</label>
+          <select formControlName="dueNextMonth"
+            class="w-full sm:w-auto sm:min-w-[320px] bg-surface-container-lowest border-b-2 border-outline-variant/20 focus:border-primary-container text-on-surface px-4 py-3 rounded-lg transition-all outline-none text-sm cursor-pointer">
+            <option [ngValue]="false">The same month (due on that day of the month)</option>
+            <option [ngValue]="true">The following month (like rent: November's by 5 December)</option>
+          </select>
+        </div>
+        <p class="text-[11px] text-on-surface-variant/60">
           This is a monthly commitment, not a payment. Each month it appears in Expenses as due, and you mark it paid when the money goes.
         </p>
         } @else {

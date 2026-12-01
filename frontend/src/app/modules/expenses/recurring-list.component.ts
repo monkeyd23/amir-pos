@@ -5,6 +5,14 @@ import { ApiService } from '../../core/services/api.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { inr, shortMonth } from '../../shared/money';
 
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
+
+/** "5th, next month" / "10th" / "---": when a month's bill falls due. */
+export function dueLabel(r: { dueDay: number | null; dueNextMonth: boolean }): string {
+  if (!r.dueDay) return '---';
+  return r.dueNextMonth ? `${ordinal(r.dueDay)} of next month` : `${ordinal(r.dueDay)} of the month`;
+}
+
 export interface RecurringExpense {
   id: number;
   title: string;
@@ -12,6 +20,7 @@ export interface RecurringExpense {
   categoryId: number | null;
   category: { id: number; name: string } | null;
   dueDay: number | null;
+  dueNextMonth: boolean;
   startMonth: string;
   endMonth: string | null;
   currentAmount: number | null;
@@ -59,7 +68,7 @@ export interface RecurringExpense {
                 <th class="th-label">Category</th>
                 <th class="th-label text-right">This month</th>
                 <th class="th-label">Due</th>
-                <th class="th-label">Period</th>
+                <th class="th-label">Running</th>
                 <th class="th-label">Status</th>
               </tr>
             </thead>
@@ -74,9 +83,9 @@ export interface RecurringExpense {
                   </td>
                   <td class="px-6 py-4 text-on-surface-variant">{{ r.category?.name || '---' }}</td>
                   <td class="px-6 py-4 text-right tabular-nums text-on-surface">{{ r.currentAmount != null ? inr(r.currentAmount) : '---' }}</td>
-                  <td class="px-6 py-4 text-on-surface-variant">{{ r.dueDay ? 'Day ' + r.dueDay : '---' }}</td>
+                  <td class="px-6 py-4 text-on-surface-variant whitespace-nowrap">{{ dueLabel(r) }}</td>
                   <td class="px-6 py-4 text-on-surface-variant whitespace-nowrap">
-                    {{ monthLabel(r.startMonth) }} → {{ r.endMonth ? monthLabel(r.endMonth) : 'ongoing' }}
+                    {{ r.endMonth ? monthLabel(r.startMonth) + ' to ' + monthLabel(r.endMonth) : 'Since ' + monthLabel(r.startMonth) }}
                   </td>
                   <td class="px-6 py-4">
                     <span class="status-pill" [class]="r.active ? 'bg-green-500/10 text-green-400' : 'bg-surface-container-highest text-on-surface-variant'">
@@ -129,6 +138,10 @@ export class RecurringListComponent implements OnInit {
         this.notify.error(err.error?.error || 'Could not load recurring expenses');
       },
     });
+  }
+
+  dueLabel(r: RecurringExpense): string {
+    return dueLabel(r);
   }
 
   get total(): number {

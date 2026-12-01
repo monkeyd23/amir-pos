@@ -13,6 +13,7 @@ import {
   calculateCommissionsSchema,
   payCommissionSchema,
   commissionSummarySchema,
+  commissionDaysSchema,
 } from './validators';
 
 const router = Router();
@@ -47,6 +48,11 @@ router.delete('/:id/salary/adjustments/:adjustmentId', authorize('owner', 'manag
 
 router.get('/commissions', authorize('owner', 'manager'), validate(listCommissionsSchema), (req, res, next) =>
   employeeController.listCommissions(req, res, next)
+);
+
+// Day by day for one month, active employees only (the Commissions page).
+router.get('/commissions/days', authorize('owner', 'manager'), validate(commissionDaysSchema), (req, res, next) =>
+  employeeController.commissionDays(req, res, next)
 );
 
 router.get('/commissions/calculate', authorize('owner', 'manager'), validate(calculateCommissionsSchema), (req, res, next) =>

@@ -10,11 +10,12 @@
  * different places and mean different things:
  *
  * - Cash is what the owner declares (CashPosition). Never sales revenue.
- * - Upcoming expense reserve: what is still unpaid of THIS month's fixed
- *   commitments (salary net payable, recurring bills), plus the full fixed
- *   commitment of the next N months (Settings: reserveMonthsAhead).
+ * - Upcoming expense reserve: every fixed cost still unpaid that falls due
+ *   from today to the end of the month N months ahead (Settings:
+ *   reserveMonthsAhead). Salaries and rent are paid in arrears, by the 5th of
+ *   the next month, so early in a month last month's are still upcoming.
  * - Outstanding payables: recorded liabilities NOT already in the reserve:
- *   unpaid fixed payables from earlier months, one-time expenses due,
+ *   fixed payables past their due date, one-time expenses due,
  *   commission approved but not paid out, commission earned but not yet
  *   approved, and vendor credit. Gift vouchers stay out, as in
  *   GET /payables/outstanding: they are owed to customers in goods.
@@ -26,16 +27,18 @@ import {
   CashFlowConfig,
   DEFAULT_CASH_FLOW_CONFIG,
   addMonths,
+  dayOfMonth,
   normaliseCashFlowConfig,
   purchasingCapacity,
 } from '@clothing-erp/shared';
 import prisma from '../../config/database';
 import { recordAudit } from '../../services/audit';
-import { istThisMonth } from '../../utils/ist';
+import { istThisMonth, istToday, ymdOf } from '../../utils/ist';
 import { getSetting, setSetting } from '../settings/service';
 import { stockReport } from '../reports/inventory-stock';
 import { vendorOutstandingTotal } from '../vendors/service';
 import { MonthCommitments, monthCommitments } from './commitments';
+import { salaryPayablesFrom } from './salary-payables';
 
 const r2 = (n: number): number => Math.round(n * 100) / 100;
 const EPSILON = 0.005;
@@ -98,66 +101,111 @@ export async function cashPositionHistory(branchId: number, limit = 20) {
   return rows.map((r) => ({ ...shapePosition(r), recordedBy: byId.get(r.createdBy) ?? null }));
 }
 
-/** Unpaid remainder of a month's fixed commitments, line by line. */
-export function unpaidFixed(c: MonthCommitments) {
-  const salaries = c.salaries.reduce((s, l) => s + Math.max(0, l.netPayable - l.paid), 0);
-  const recurring = c.recurring.reduce((s, l) => s + Math.max(0, (l.billed ?? l.amount) - l.paid), 0);
-  return { salaries: r2(salaries), recurring: r2(recurring), total: r2(salaries + recurring) };
+export interface ReserveMonth {
+  /** The month the salaries and bills belong to. */
+  month: string;
+  salaries: number;
+  recurring: number;
+  total: number;
+  /** Earliest and latest due date among what is still unpaid. */
+  firstDue: string | null;
+  lastDue: string | null;
+}
+
+/**
+ * What is still unpaid of one month's fixed commitments and falls due between
+ * `from` and `to` (inclusive). Salaries and rent are paid in arrears, so on
+ * 1 December November's salaries and rent (due 5 December) are upcoming, not
+ * overdue. A bill with no due day falls due on the last day of its month.
+ */
+export function reserveFor(c: MonthCommitments, from: string, to: string, salariesFrom: string): ReserveMonth {
+  const lastDay = dayOfMonth(c.month, 31);
+  let salaries = 0;
+  let recurring = 0;
+  const dues: string[] = [];
+  const add = (owed: number, due: string) => {
+    if (owed <= EPSILON || due < from || due > to) return 0;
+    dues.push(due);
+    return owed;
+  };
+  // Months before salary payables began were paid outside this screen.
+  if (c.month >= salariesFrom) {
+    for (const l of c.salaries) salaries += add(l.netPayable - l.paid, l.dueDate);
+  }
+  for (const l of c.recurring) {
+    // A month cancelled in Expenses is not owed.
+    if (!l.cancelled) recurring += add((l.billed ?? l.amount) - l.paid, l.dueDate ?? lastDay);
+  }
+  dues.sort();
+  return {
+    month: c.month,
+    salaries: r2(salaries),
+    recurring: r2(recurring),
+    total: r2(salaries + recurring),
+    firstDue: dues[0] ?? null,
+    lastDue: dues[dues.length - 1] ?? null,
+  };
 }
 
 export async function cashFlow(branchId: number) {
   const month = istThisMonth();
+  const today = istToday();
   const config = await cashFlowConfig();
-  const ahead = Array.from({ length: config.reserveMonthsAhead }, (_, i) => addMonths(month, i + 1));
+  // Last month's salaries and rent fall due this month; then this month and
+  // the N months the owner holds back for.
+  const months = Array.from({ length: config.reserveMonthsAhead + 2 }, (_, i) => addMonths(month, i - 1));
+  const reserveUntil = dayOfMonth(addMonths(month, config.reserveMonthsAhead), 31);
 
-  const [position, current, future, openPayables, commissionPending, vendor, stock] = await Promise.all([
+  const [position, commitments, salariesFrom, openPayables, commissionPending, vendor, stock] = await Promise.all([
     prisma.cashPosition.findFirst({ where: { branchId }, orderBy: { createdAt: 'desc' } }),
-    monthCommitments(month, branchId),
-    Promise.all(ahead.map((m) => monthCommitments(m, branchId))),
+    Promise.all(months.map((m) => monthCommitments(m, branchId))),
+    salaryPayablesFrom(),
     prisma.payable.findMany({
       where: { branchId, status: { in: ['pending', 'part_paid'] } },
-      select: { source: true, periodMonth: true, amount: true, paidAmount: true },
+      select: { source: true, periodMonth: true, dueDate: true, amount: true, paidAmount: true },
     }),
+    // Commission earned by someone who has since left counts nowhere.
     prisma.commission.aggregate({
-      where: { status: 'pending', user: { branchId } },
+      where: { status: 'pending', user: { branchId, isActive: true } },
       _sum: { amount: true },
       _count: { _all: true },
     }),
     vendorOutstandingTotal(),
     stockReport(branchId),
   ]);
+  const current = commitments[1];
 
-  // ─── Upcoming expense reserve ───
-  const thisMonth = unpaidFixed(current);
-  const futureMonths = future.map((c) => ({
-    month: c.month,
-    salaries: c.totals.salaryNetPayable,
-    recurring: c.totals.recurring,
-    total: c.totals.fixedAdjusted,
-  }));
-  const upcomingReserve = r2(thisMonth.total + futureMonths.reduce((s, m) => s + m.total, 0));
+  // ─── Upcoming expense reserve: unpaid fixed costs due from today on ───
+  const reserveMonths = commitments
+    .map((c) => reserveFor(c, today, reserveUntil, salariesFrom))
+    .filter((m) => m.total > EPSILON);
+  const upcomingReserve = r2(reserveMonths.reduce((s, m) => s + m.total, 0));
 
   // ─── Outstanding payables (not already in the reserve) ───
-  let pastFixed = 0;
+  const covered = new Set(months);
+  let overdueFixed = 0;
   let oneTime = 0;
   let commissionApproved = 0;
   for (const p of openPayables) {
     const owed = Number(p.amount) - Number(p.paidAmount);
     if (owed <= EPSILON) continue;
     const fixed = p.source === 'payroll' || p.source === 'recurring_expense';
-    if (fixed && p.periodMonth && p.periodMonth >= month) continue; // in the reserve
-    if (fixed) pastFixed += owed;
-    else if (p.source === 'commission') commissionApproved += owed;
+    if (fixed) {
+      const due = p.dueDate ? ymdOf(p.dueDate) : p.periodMonth ? dayOfMonth(p.periodMonth, 31) : null;
+      // Not yet due and inside the months the reserve looks at: already counted there.
+      if (due && due >= today && p.periodMonth && covered.has(p.periodMonth)) continue;
+      overdueFixed += owed;
+    } else if (p.source === 'commission') commissionApproved += owed;
     else oneTime += owed;
   }
   const commissionUnapproved = Number(commissionPending._sum.amount ?? 0);
   const outstandingLines = [
-    { key: 'past_fixed', label: 'Salaries and recurring bills from earlier months, unpaid', amount: r2(pastFixed) },
+    { key: 'overdue_fixed', label: 'Salaries and recurring bills past their due date, unpaid', amount: r2(overdueFixed) },
     { key: 'one_time', label: 'One-time expenses due', amount: r2(oneTime) },
     { key: 'commission_approved', label: 'Commission approved, not paid out', amount: r2(commissionApproved) },
     {
       key: 'commission_pending',
-      label: 'Commission earned, not yet approved',
+      label: 'Commission earned, not yet approved (active employees)',
       amount: r2(commissionUnapproved),
       count: commissionPending._count._all,
     },
@@ -208,7 +256,7 @@ export async function cashFlow(branchId: number) {
       salaries: current.totals.salaryCommitment,
       recurring: current.totals.recurring,
     },
-    reserve: { thisMonth, futureMonths, total: upcomingReserve },
+    reserve: { months: reserveMonths, until: reserveUntil, total: upcomingReserve },
     outstanding: { lines: outstandingLines, total: outstandingPayables },
     additionalReserve: config.additionalReserve,
     capacity,

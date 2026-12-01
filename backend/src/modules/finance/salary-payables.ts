@@ -10,16 +10,19 @@
  * From the first payment on it is frozen: adjustments to that month are
  * refused (`assertMonthOpen`), so the books never move under a payment.
  *
+ * It falls due on the 5th of the following month: salaries are paid in
+ * arrears (`salaryDueDate`).
+ *
  * A month the old payroll already finalised is left alone: it has its own
  * payable keyed on the salary period, and a second one would pay twice.
  */
 import prisma from '../../config/database';
 import { AppError } from '../../middleware/errorHandler';
 import { fullName } from '../../utils/helpers';
-import { Ym, dateOnly, daysInMonth, istThisMonth, monthBounds, monthLabel } from '../../utils/ist';
+import { Ym, dateOnly, istThisMonth, monthBounds, monthLabel } from '../../utils/ist';
 import { getSetting } from '../settings/service';
 import { salaryCategoryId } from '../payables/autopush';
-import { netSalary } from '@clothing-erp/shared';
+import { netSalary, salaryDueDate } from '@clothing-erp/shared';
 import {
   SALARY_EMPLOYEE_SELECT,
   SalaryEmployee,
@@ -29,7 +32,6 @@ import {
 
 const EPSILON = 0.005;
 const r2 = (n: number): number => Math.round(n * 100) / 100;
-const pad2 = (n: number) => String(n).padStart(2, '0');
 
 export const SALARY_PAYABLES_FROM_SETTING = 'salaryPayablesFromMonth';
 
@@ -89,7 +91,7 @@ export async function syncSalaryPayable(
   if (existing) {
     return tx.payable.update({
       where: { id: existing.id },
-      data: { title, amount, status: amount > EPSILON ? 'pending' : 'paid' },
+      data: { title, amount, dueDate: dateOnly(salaryDueDate(month)), status: amount > EPSILON ? 'pending' : 'paid' },
     });
   }
   if (!opts.create) return null;
@@ -107,7 +109,7 @@ export async function syncSalaryPayable(
       periodMonth: month,
       title,
       amount,
-      dueDate: dateOnly(`${month}-${pad2(daysInMonth(month))}`),
+      dueDate: dateOnly(salaryDueDate(month)),
       status: amount > EPSILON ? 'pending' : 'paid',
       isSystem: true,
       sourceRefType: 'salary_month',

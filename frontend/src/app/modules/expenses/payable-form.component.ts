@@ -92,6 +92,7 @@ export class PayableFormComponent implements OnInit, OnDestroy {
       startMonth: [this.istMonth()],
       endMonth: [''],
       dueDay: [null as number | null],
+      dueNextMonth: [false],
     });
 
     const type = this.route.snapshot.queryParamMap.get('type');
@@ -230,6 +231,7 @@ export class PayableFormComponent implements OnInit, OnDestroy {
       startMonth: v.startMonth,
       endMonth: v.endMonth || null,
       dueDay: v.dueDay ? Number(v.dueDay) : null,
+      dueNextMonth: !!v.dueNextMonth,
     };
     this.saving = true;
     this.api

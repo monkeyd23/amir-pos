@@ -74,8 +74,17 @@ interface MonthOverview {
       netPayable: number;
       paid: number;
       legacyPayroll: boolean;
+      dueDate: string;
     }[];
-    recurring: { id: number; title: string; category: string | null; amount: number; billed: number | null; paid: number }[];
+    recurring: {
+      id: number;
+      title: string;
+      category: string | null;
+      amount: number;
+      billed: number | null;
+      paid: number;
+      dueDate: string | null;
+    }[];
     totals: {
       salaryCommitment: number;
       salaryNetPayable: number;

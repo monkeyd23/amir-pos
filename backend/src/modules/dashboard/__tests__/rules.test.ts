@@ -178,11 +178,9 @@ describe('daily actionable escalation (§15.3)', () => {
     expect(salaryTier(3)).toBe('critical');
   });
 
-  it('finds the month whose salary run is due', () => {
-    // On the pay date itself: this month.
-    expect(salaryMonthDue('2026-10-31')).toEqual({ month: '2026-10', payDate: '2026-10-31' });
-    // Early in a month: last month's run may still be open.
-    expect(salaryMonthDue('2026-11-03')).toEqual({ month: '2026-10', payDate: '2026-10-31' });
-    expect(salaryMonthDue('2026-03-02')).toEqual({ month: '2026-02', payDate: '2026-02-28' });
+  it('finds the month whose salaries are due: last month, by the 5th', () => {
+    expect(salaryMonthDue('2026-12-01')).toEqual({ month: '2026-11', payDate: '2026-12-05' });
+    expect(salaryMonthDue('2026-12-31')).toEqual({ month: '2026-11', payDate: '2026-12-05' });
+    expect(salaryMonthDue('2027-01-03')).toEqual({ month: '2026-12', payDate: '2027-01-05' });
   });
 });

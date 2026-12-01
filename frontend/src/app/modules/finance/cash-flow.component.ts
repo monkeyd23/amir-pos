@@ -16,8 +16,8 @@ interface CashFlow {
   inventory: { units: number; skus: number; valueAtCost: number; unitsWithoutCost: number };
   fixed: { monthlyFixedExpenses: number; monthlyFixedAdjusted: number; salaries: number; recurring: number };
   reserve: {
-    thisMonth: { salaries: number; recurring: number; total: number };
-    futureMonths: { month: string; salaries: number; recurring: number; total: number }[];
+    months: { month: string; salaries: number; recurring: number; total: number; firstDue: string | null; lastDue: string | null }[];
+    until: string;
     total: number;
   };
   outstanding: { lines: { key: string; label: string; amount: number; count?: number }[]; total: number };
@@ -95,12 +95,12 @@ interface Position {
               </tr>
             </thead>
             <tbody class="divide-y divide-outline-variant/10">
-              <tr><td class="px-6 py-3 text-on-surface">Cash in hand</td><td class="px-6 py-3 text-right tabular-nums">{{ money(data.cash.cashInHand) }}</td><td class="px-6 py-3 text-on-surface-variant">Entered manually{{ data.cash.recordedAt ? ', ' + (data.cash.recordedAt | date: 'dd-MM-yyyy HH:mm') : '' }}</td></tr>
-              <tr><td class="px-6 py-3 text-on-surface">Cash in bank</td><td class="px-6 py-3 text-right tabular-nums">{{ money(data.cash.cashInBank) }}</td><td class="px-6 py-3 text-on-surface-variant">Entered manually</td></tr>
-              <tr class="bg-surface-container-low/30"><td class="px-6 py-3 font-semibold text-on-surface">Total available cash</td><td class="px-6 py-3 text-right tabular-nums font-semibold">{{ money(data.cash.totalCash) }}</td><td class="px-6 py-3 text-on-surface-variant">Hand + bank</td></tr>
+              <tr><td class="px-6 py-3 text-on-surface">Cash in hand</td><td class="px-6 py-3 text-right tabular-nums whitespace-nowrap">{{ money(data.cash.cashInHand) }}</td><td class="px-6 py-3 text-on-surface-variant">Entered manually{{ data.cash.recordedAt ? ', ' + (data.cash.recordedAt | date: 'dd-MM-yyyy HH:mm') : '' }}</td></tr>
+              <tr><td class="px-6 py-3 text-on-surface">Cash in bank</td><td class="px-6 py-3 text-right tabular-nums whitespace-nowrap">{{ money(data.cash.cashInBank) }}</td><td class="px-6 py-3 text-on-surface-variant">Entered manually</td></tr>
+              <tr class="bg-surface-container-low/30"><td class="px-6 py-3 font-semibold text-on-surface">Total available cash</td><td class="px-6 py-3 text-right tabular-nums whitespace-nowrap font-semibold">{{ money(data.cash.totalCash) }}</td><td class="px-6 py-3 text-on-surface-variant">Hand + bank</td></tr>
               <tr>
                 <td class="px-6 py-3 text-on-surface">Existing inventory value</td>
-                <td class="px-6 py-3 text-right tabular-nums">{{ money(data.inventory.valueAtCost) }}</td>
+                <td class="px-6 py-3 text-right tabular-nums whitespace-nowrap">{{ money(data.inventory.valueAtCost) }}</td>
                 <td class="px-6 py-3 text-on-surface-variant">
                   {{ data.inventory.units | number }} pieces at landing cost. Not cash, so not counted as available.
                   @if (data.inventory.unitsWithoutCost) { <span class="text-amber-400">{{ data.inventory.unitsWithoutCost }} piece{{ data.inventory.unitsWithoutCost === 1 ? '' : 's' }} without a landing cost left out.</span> }
@@ -108,7 +108,7 @@ interface Position {
               </tr>
               <tr>
                 <td class="px-6 py-3 text-on-surface">Monthly fixed expenses</td>
-                <td class="px-6 py-3 text-right tabular-nums">{{ money(data.fixed.monthlyFixedExpenses) }}</td>
+                <td class="px-6 py-3 text-right tabular-nums whitespace-nowrap">{{ money(data.fixed.monthlyFixedExpenses) }}</td>
                 <td class="px-6 py-3 text-on-surface-variant">
                   Salaries {{ money(data.fixed.salaries) }} + recurring {{ money(data.fixed.recurring) }} ·
                   <a routerLink="/expenses" class="text-primary hover:underline">Expenses</a>
@@ -116,20 +116,24 @@ interface Position {
               </tr>
               <tr>
                 <td class="px-6 py-3 text-on-surface">Upcoming expense commitments</td>
-                <td class="px-6 py-3 text-right tabular-nums">{{ money(data.reserve.total) }}</td>
+                <td class="px-6 py-3 text-right tabular-nums whitespace-nowrap">{{ money(data.reserve.total) }}</td>
                 <td class="px-6 py-3 text-on-surface-variant">
-                  Still unpaid this month {{ money(data.reserve.thisMonth.total) }}
-                  @for (m of data.reserve.futureMonths; track m.month) { + {{ monthLabel(m.month) }} {{ money(m.total) }} }
+                  @for (m of data.reserve.months; track m.month; let last = $last) {
+                    <span class="whitespace-nowrap">{{ monthLabel(m.month) }} {{ money(m.total) }}@if (m.lastDue) {<span class="text-on-surface-variant/70"> (due by {{ m.lastDue | date }})</span>}</span>@if (!last) {<span> + </span>}
+                  } @empty {
+                    Nothing unpaid falls due before {{ data.reserve.until | date }}
+                  }
+                  <span class="block text-[11px] text-on-surface-variant/70 mt-0.5">Unpaid fixed costs falling due from today to {{ data.reserve.until | date }}. Salaries and rent are paid by the 5th of the next month.</span>
                 </td>
               </tr>
               <tr>
                 <td class="px-6 py-3 text-on-surface">Outstanding payables</td>
-                <td class="px-6 py-3 text-right tabular-nums">{{ money(data.outstanding.total) }}</td>
+                <td class="px-6 py-3 text-right tabular-nums whitespace-nowrap">{{ money(data.outstanding.total) }}</td>
                 <td class="px-6 py-3 text-on-surface-variant">Recorded liabilities, listed below</td>
               </tr>
               <tr class="bg-surface-container-low/30">
                 <td class="px-6 py-3 font-semibold text-on-surface">Available purchasing capacity</td>
-                <td class="px-6 py-3 text-right tabular-nums font-semibold" [class]="data.capacity >= 0 ? 'text-green-400' : 'text-error'">{{ money(data.capacity) }}</td>
+                <td class="px-6 py-3 text-right tabular-nums whitespace-nowrap font-semibold" [class]="data.capacity >= 0 ? 'text-green-400' : 'text-error'">{{ money(data.capacity) }}</td>
                 <td class="px-6 py-3 text-on-surface-variant">After your additional reserve of {{ money(data.additionalReserve) }}</td>
               </tr>
             </tbody>
@@ -197,7 +201,7 @@ interface Position {
                 </tbody>
               </table>
               <p class="px-6 py-3 text-[11px] text-on-surface-variant/70 border-t border-outline-variant/10">
-                This month's and the reserved months' salaries and recurring bills are in the reserve, not here, so nothing counts twice.
+                Salaries and recurring bills not yet due are in the reserve, not here, so nothing counts twice. Only those past their due date are listed.
               </p>
             </div>
 
@@ -221,7 +225,7 @@ interface Position {
                 </label>
               </div>
               <p class="text-[11px] text-on-surface-variant/70">
-                The rest of this month's fixed expenses are always held back. Owner only.
+                Everything unpaid that falls due before the end of this month is always held back, including last month's salaries and rent due by the 5th. Owner only.
               </p>
               @if (isOwner) {
                 <button (click)="saveConfig()" [disabled]="saving"

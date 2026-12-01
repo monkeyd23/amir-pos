@@ -358,10 +358,23 @@ then that month is closed to adjustments. Recurring expenses live on
 `RecurringExpense` with dated revisions (`finance/recurring.ts`), materialised
 as `recurring-expense:{id}:{month}` payables; future months are never
 materialised. The monthly commitment is computed live (`finance/commitments.ts`),
-never stored. Commission stays in the commission module: read for display, not
-duplicated. Cash flow (`finance/cash-flow.ts`) keeps cash (owner-declared
-`CashPosition`), inventory at landing cost, the upcoming reserve and recorded
-liabilities apart, and never counts this month's fixed payables twice.
+never stored; a recurring line counts at this month's (possibly edited) bill.
+Commission stays in the commission module: read for display, not duplicated.
+
+Due dates (`salaryDueDate`, `recurringDueDate` in shared): salaries are paid in
+arrears, due the 5th of the next month; a recurring expense is due on its
+`dueDay` in the same month, or the next one when `dueNextMonth` (rent). Cash
+flow (`finance/cash-flow.ts`) splits by due date: unpaid fixed costs falling
+due from today to the end of month+N are the reserve (`reserveFor`), those
+past due are outstanding, a month cancelled in Expenses is neither. Cash
+(owner-declared `CashPosition`) and inventory at landing cost stay apart.
+
+Inactive employees count nowhere. Disabling stamps `leavingDate` (the last
+working day, today by default, audited as `employee.disabled`); salary counts
+up to it as the final settlement and later months are voided. Every commission
+total outside history reports filters `user.isActive` (the day-wise
+Commissions page `GET /employees/commissions/days`, the month overview, cash flow).
+
 The floor price (`finance/floor.ts`, arithmetic in `shared/src/fixed-costs.ts`)
 is landing cost + this month's commitment ÷ expected articles + variable cost
 per article, rounded UP to ₹5. It shows on the Finance > Floor Price page only:

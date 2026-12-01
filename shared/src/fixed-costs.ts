@@ -70,6 +70,36 @@ export function addMonths(month: string, n: number): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
+/** Day `day` of `month`, clamped into short months (a due day of 31 in February is the 28th or 29th). */
+export function dayOfMonth(month: string, day: number): string {
+  return `${month}-${String(Math.min(Math.max(Math.round(day), 1), daysInYm(month))).padStart(2, '0')}`;
+}
+
+// ─── Due dates ───────────────────────────────────────────────────────────
+
+/**
+ * Salaries are paid in arrears: a month's salary falls due on the 5th of the
+ * following month (November's by 5 December).
+ */
+export const SALARY_DUE_DAY = 5;
+
+export function salaryDueDate(month: string): string {
+  return dayOfMonth(addMonths(month, 1), SALARY_DUE_DAY);
+}
+
+/**
+ * When a recurring expense's bill for `month` falls due: its due day in the
+ * same month, or in the following one when it is paid in arrears (rent for
+ * November by 5 December). Null when it has no due day.
+ */
+export function recurringDueDate(
+  recurring: { dueDay?: number | null; dueNextMonth?: boolean | null },
+  month: string
+): string | null {
+  if (!recurring.dueDay) return null;
+  return dayOfMonth(recurring.dueNextMonth ? addMonths(month, 1) : month, recurring.dueDay);
+}
+
 /** The latest entry whose effectiveMonth is on or before `month`, or null. */
 export function inForce<T extends { effectiveMonth: string }>(entries: T[], month: string): T | null {
   let best: T | null = null;

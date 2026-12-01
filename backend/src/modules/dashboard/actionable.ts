@@ -1,5 +1,6 @@
 import prisma from '../../config/database';
-import { dateOnly, ymdOf } from '../../utils/ist';
+import { addMonths, salaryDueDate } from '@clothing-erp/shared';
+import { dateOnly, istDateLabel, ymdOf } from '../../utils/ist';
 import { daysBetween } from './periods';
 import { round2 } from './metrics';
 import type { Tier } from './activity';
@@ -40,23 +41,19 @@ export function pendingSalesTier(count: number, oldestAgeDays: number): Tier {
   return 'good';
 }
 
-/** Salaries: attention on the pay date, critical three or more days after it. */
+/** Salaries: attention until the pay date, critical three or more days after it. */
 export function salaryTier(daysPastPayDate: number): Tier {
   return daysPastPayDate >= 3 ? 'critical' : 'attention';
 }
 
-/** The month whose salaries are due on `businessDate`, if any (pay date = last day of the month). */
-export function salaryMonthDue(businessDate: string): { month: string; payDate: string } | null {
-  const [y, m] = businessDate.split('-').map(Number);
-  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  const thisMonth = businessDate.slice(0, 7);
-  const thisPayDate = `${thisMonth}-${String(lastDay).padStart(2, '0')}`;
-  if (businessDate >= thisPayDate) return { month: thisMonth, payDate: thisPayDate };
-  // Before this month's pay date: last month's salaries may still be unpaid.
-  const prev = new Date(Date.UTC(y, m - 2, 1));
-  const prevMonth = prev.toISOString().slice(0, 7);
-  const prevLast = new Date(Date.UTC(prev.getUTCFullYear(), prev.getUTCMonth() + 1, 0)).getUTCDate();
-  return { month: prevMonth, payDate: `${prevMonth}-${String(prevLast).padStart(2, '0')}` };
+/**
+ * The month whose salaries are due on `businessDate`: always last month's,
+ * because salaries are paid in arrears, by the 5th of the following month
+ * (`salaryDueDate`). The reminder opens as soon as the month has ended.
+ */
+export function salaryMonthDue(businessDate: string): { month: string; payDate: string } {
+  const month = addMonths(businessDate.slice(0, 7), -1);
+  return { month, payDate: salaryDueDate(month) };
 }
 
 // ─── Loaders ────────────────────────────────────────────────────────────────
@@ -119,21 +116,21 @@ export async function dailyActionable(branchId: number, businessDate: string): P
           detail: 'Add today’s, or mark No Expense Today',
         };
 
-  // Salaries: each employee-month is a payable (KAN-12); due once the month ends.
-  const due = salaryMonthDue(businessDate)!;
+  // Salaries: each employee-month is a payable (KAN-12), due by the 5th of the next month.
+  const due = salaryMonthDue(businessDate);
   const salaryRows = await prisma.payable.findMany({
     where: { branchId, source: 'payroll', periodMonth: due.month, status: { not: 'void' } },
     select: { status: true },
   });
   const unpaid = salaryRows.filter((r) => r.status === 'pending' || r.status === 'part_paid').length;
-  const salaryOpen = unpaid > 0 && businessDate >= due.payDate;
+  const salaryOpen = unpaid > 0;
   const salary: ActionableItem = salaryOpen
     ? {
         key: 'salary',
         state: 'pending',
         tier: salaryTier(daysBetween(due.payDate, businessDate)),
         label: `Salaries unpaid (${new Date(`${due.month}-01T00:00:00Z`).toLocaleString('en-IN', { month: 'long', timeZone: 'UTC' })})`,
-        detail: `${unpaid} of ${salaryRows.length} not paid`,
+        detail: `${unpaid} of ${salaryRows.length} not paid · due by ${istDateLabel(due.payDate)}`,
         month: due.month,
       }
     : { key: 'salary', state: 'hidden', tier: 'good', label: 'Salaries', detail: null };

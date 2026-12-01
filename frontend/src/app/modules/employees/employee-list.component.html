@@ -69,24 +69,26 @@
     </div>
 
     <!-- Employees Table -->
-    <div class="bg-surface-container rounded-xl overflow-hidden">
+    <div class="bg-surface-container rounded-xl overflow-x-auto">
       <table class="w-full text-left">
         <thead>
           <tr class="bg-surface-container-low/50">
-            <th class="th-label !px-4">Name</th>
-            <th class="th-label !px-4">Role</th>
-            <th class="th-label !px-4">Email</th>
-            <th class="th-label !px-4">Phone</th>
-            <th class="th-label !px-4">Branch</th>
-            <th class="th-label !px-4">Salary</th>
-            <th class="th-label !px-4">Status</th>
-            <th class="th-label !px-4 w-20">Actions</th>
+            <th class="th-label !px-3">Name</th>
+            <th class="th-label !px-3">Role</th>
+            <th class="th-label !px-3">Email</th>
+            <th class="th-label !px-3">Phone</th>
+            <th class="th-label !px-3 hidden 2xl:table-cell">Branch</th>
+            <th class="th-label !px-3">Salary</th>
+            @if (statusFilter === 'inactive') {
+              <th class="th-label !px-3">Last day</th>
+            }
+            <th class="th-label !px-3 w-20">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-outline-variant/10">
           @for (emp of employees; track emp.id) {
             <tr [routerLink]="['/employees', emp.id, 'edit']" class="cursor-pointer hover:bg-surface-container-high/40 transition-colors">
-              <td class="px-4 py-5">
+              <td class="px-3 py-5">
                 <div class="flex items-center gap-3">
                   <div class="w-9 h-9 rounded-full bg-primary-container/15 flex items-center justify-center shrink-0">
                     <span class="text-xs font-bold text-primary">
@@ -98,15 +100,15 @@
                   </div>
                 </div>
               </td>
-              <td class="px-4 py-5">
+              <td class="px-3 py-5">
                 <span class="status-pill" [ngClass]="getRoleClasses(emp.role)">
                   {{ formatRole(emp.role) }}
                 </span>
               </td>
-              <td class="px-4 py-5 text-sm text-on-surface-variant">{{ emp.email }}</td>
-              <td class="px-4 py-5 text-sm text-on-surface-variant">{{ emp.phone || '---' }}</td>
-              <td class="px-4 py-5 text-sm text-on-surface-variant">{{ emp.branch?.name || '---' }}</td>
-              <td class="px-4 py-5 text-sm text-on-surface-variant whitespace-nowrap">
+              <td class="px-3 py-5 text-sm text-on-surface-variant max-w-[9rem] truncate" [title]="emp.email || ''">{{ emp.email }}</td>
+              <td class="px-3 py-5 text-sm text-on-surface-variant whitespace-nowrap">{{ emp.phone || '---' }}</td>
+              <td class="px-3 py-5 text-sm text-on-surface-variant whitespace-nowrap hidden 2xl:table-cell">{{ emp.branch?.name || '---' }}</td>
+              <td class="px-3 py-5 text-sm text-on-surface-variant whitespace-nowrap">
                 @if (emp.salaryType) {
                   <a [routerLink]="['/employees', emp.id, 'salary']" (click)="$event.stopPropagation()" title="Salary and adjustments" class="hover:text-primary">
                     <span class="text-on-surface tabular-nums">{{ formatCurrency(emp.salaryType === 'fixed_monthly' ? emp.monthlySalary : emp.perDayRate) }}</span><span class="text-on-surface-variant/60"> / {{ emp.salaryType === 'fixed_monthly' ? 'month' : 'day' }}</span>
@@ -114,16 +116,18 @@
                 } @else {
                   ---
                 }
-                @if (emp.leavingDate) {
-                  <p class="text-[11px] text-on-surface-variant/70">{{ hasLeft(emp) ? 'Left' : 'Leaves' }} {{ emp.leavingDate | date }}</p>
-                }
               </td>
-              <td class="px-4 py-5">
-                <span class="status-pill" [ngClass]="getStatusClasses(emp.status)">
-                  {{ emp.status || 'Active' }}
-                </span>
-              </td>
-              <td class="px-4 py-5">
+              @if (statusFilter === 'inactive') {
+                <td class="px-3 py-5 text-sm whitespace-nowrap">
+                  @if (emp.leavingDate) {
+                    <span class="text-on-surface">{{ emp.leavingDate | date }}</span>
+                    @if (!hasLeft(emp)) { <span class="block text-[11px] text-on-surface-variant/70">still to come</span> }
+                  } @else {
+                    <span class="text-on-surface-variant/50">Not recorded</span>
+                  }
+                </td>
+              }
+              <td class="px-3 py-5">
                 <div class="flex items-center gap-1">
                   <a
                     [routerLink]="['/employees', emp.id, 'edit']"
@@ -143,12 +147,35 @@
                 </div>
               </td>
             </tr>
+            @if (disablingId === emp.id) {
+              <tr class="bg-red-500/5">
+                <td [attr.colspan]="statusFilter === 'inactive' ? 8 : 7" class="px-4 py-4">
+                  <div class="flex flex-wrap items-end gap-3">
+                    <label class="flex flex-col gap-1.5">
+                      <span class="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Last working day for {{ emp.firstName }}</span>
+                      <input type="date" [(ngModel)]="lastWorkingDay" [min]="emp.joiningDate ? (emp.joiningDate | slice:0:10) : null"
+                        class="bg-surface-container-high border border-outline-variant/20 focus:border-primary-container text-on-surface px-3 py-2 rounded-lg outline-none text-sm" />
+                    </label>
+                    <button type="button" (click)="confirmDisable(emp)" [disabled]="saving || !lastWorkingDay"
+                      class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-500/15 text-red-400 hover:bg-red-500/25 text-sm font-semibold disabled:opacity-50">
+                      <span class="material-symbols-outlined text-lg">person_off</span> Disable
+                    </button>
+                    <button type="button" (click)="disablingId = null" class="px-4 py-2 rounded-lg text-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high">
+                      Cancel
+                    </button>
+                    <p class="basis-full text-[11px] text-on-surface-variant/70">
+                      Salary counts up to this day and stops after it. Their commission stops counting anywhere once they are disabled.
+                    </p>
+                  </div>
+                </td>
+              </tr>
+            }
           }
 
           <!-- Empty state -->
           @if (employees.length === 0) {
             <tr>
-              <td colspan="8" class="px-8 py-16 text-center">
+              <td [attr.colspan]="statusFilter === 'inactive' ? 8 : 7" class="px-8 py-16 text-center">
                 <span class="material-symbols-outlined text-4xl text-on-surface-variant/30 mb-2 block">group_off</span>
                 <p class="text-sm text-on-surface-variant">No employees found</p>
               </td>

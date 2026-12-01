@@ -14,6 +14,7 @@ export const createRecurringSchema = z.object({
     categoryId: z.number().int().positive().optional().nullable(),
     description: z.preprocess(emptyToNull, z.string().max(500).nullable().optional()),
     dueDay: z.number().int().min(1).max(31).optional().nullable(),
+    dueNextMonth: z.boolean().optional(),
     startMonth: ym,
     endMonth: z.preprocess(emptyToNull, ym.nullable().optional()),
     amount: money,
@@ -27,6 +28,7 @@ export const updateRecurringSchema = z.object({
     categoryId: z.number().int().positive().optional().nullable(),
     description: z.preprocess(emptyToNull, z.string().max(500).nullable().optional()),
     dueDay: z.number().int().min(1).max(31).optional().nullable(),
+    dueNextMonth: z.boolean().optional(),
     endMonth: z.preprocess(emptyToNull, ym.nullable().optional()),
   }),
 });

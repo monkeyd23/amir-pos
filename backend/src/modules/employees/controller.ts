@@ -81,6 +81,15 @@ export class EmployeeController {
     }
   }
 
+  async commissionDays(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const data = await employeeService.commissionDays(req.query.month as string, req.user!.branchId);
+      res.json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async calculateCommissions(req: AuthRequest, res: Response, next: NextFunction) {
     try {
       const result = await employeeService.calculateCommissions(req.query as any);
@@ -109,6 +118,7 @@ export class EmployeeController {
           startDate: req.body.startDate,
           endDate: req.body.endDate,
           userId: req.body.userId,
+          activeOnly: req.body.activeOnly === true,
         },
         { userId: req.user!.userId, branchId: req.user!.branchId }
       );

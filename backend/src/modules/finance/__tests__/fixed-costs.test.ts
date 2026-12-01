@@ -10,9 +10,11 @@ import {
   normaliseFloorPriceConfig,
   purchasingCapacity,
   recurringAmountFor,
+  recurringDueDate,
   salaryCommitment,
+  salaryDueDate,
 } from '@clothing-erp/shared';
-import { unpaidFixed } from '../cash-flow';
+import { reserveFor } from '../cash-flow';
 
 /** KAN-12 arithmetic: salaries, recurring expenses, the floor and capacity. */
 describe('KAN-12 fixed costs', () => {
@@ -117,6 +119,18 @@ describe('KAN-12 fixed costs', () => {
       expect(inForce(shuffled, '2026-07')).toBeNull();
     });
 
+    it('falls due in the same month, or the next one when paid in arrears', () => {
+      expect(recurringDueDate({ dueDay: 10, dueNextMonth: false }, '2026-11')).toBe('2026-11-10');
+      expect(recurringDueDate({ dueDay: 5, dueNextMonth: true }, '2026-11')).toBe('2026-12-05');
+      expect(recurringDueDate({ dueDay: 31, dueNextMonth: true }, '2027-01')).toBe('2027-02-28');
+      expect(recurringDueDate({ dueDay: null, dueNextMonth: true }, '2026-11')).toBeNull();
+    });
+
+    it('makes a month of salary due on the 5th of the next month', () => {
+      expect(salaryDueDate('2026-11')).toBe('2026-12-05');
+      expect(salaryDueDate('2026-12')).toBe('2027-01-05');
+    });
+
     it('steps months across a year end', () => {
       expect(addMonths('2026-12', 1)).toBe('2027-01');
       expect(addMonths('2026-01', -1)).toBe('2025-12');
@@ -202,21 +216,51 @@ describe('KAN-12 fixed costs', () => {
       ).toBe(-4000);
     });
 
-    it('reserves only what is still unpaid this month, using the bill when it was edited', () => {
-      const unpaid = unpaidFixed({
+    const nov = {
+      month: '2026-11',
+      salaries: [
+        { netPayable: 13300, paid: 0, dueDate: '2026-12-05' },
+        { netPayable: 4500, paid: 4500, dueDate: '2026-12-05' },
+      ] as any,
+      recurring: [
+        { amount: 1300, billed: 3000, paid: 0, dueDate: '2026-11-10' },
+        { amount: 20000, billed: 20000, paid: 5000, dueDate: '2026-12-05' },
+        { amount: 999, billed: null, paid: 0, dueDate: null },
+      ] as any,
+      totals: {} as any,
+    };
+
+    it("keeps last month's salaries and rent in the reserve until the 5th, using the edited bill", () => {
+      // 1 December: November's salaries and rent are due 5 December, so upcoming.
+      // The utilities bill was due 10 November: overdue, not reserved. A bill
+      // with no due day falls due at the end of its month: past as well.
+      expect(reserveFor(nov, '2026-12-01', '2027-01-31', '2026-11')).toEqual({
         month: '2026-11',
-        salaries: [
-          { netPayable: 13300, paid: 0 },
-          { netPayable: 4500, paid: 4500 },
-        ] as any,
-        recurring: [
-          { amount: 1300, billed: 1650, paid: 0 },
-          { amount: 20000, billed: 20000, paid: 5000 },
-          { amount: 999, billed: null, paid: 0 },
-        ] as any,
-        totals: {} as any,
+        salaries: 13300,
+        recurring: 15000,
+        total: 28300,
+        firstDue: '2026-12-05',
+        lastDue: '2026-12-05',
       });
-      expect(unpaid).toEqual({ salaries: 13300, recurring: 17649, total: 30949 });
+      // From 6 December they are overdue and leave the reserve.
+      expect(reserveFor(nov, '2026-12-06', '2027-01-31', '2026-11').total).toBe(0);
+    });
+
+    it('reserves a bill edited in Expenses at its edited amount', () => {
+      expect(reserveFor(nov, '2026-11-01', '2026-12-31', '2026-11').recurring).toBe(3000 + 15000 + 999);
+    });
+
+    it('holds nothing back for a month cancelled in Expenses', () => {
+      const cancelled = { ...nov, recurring: [{ amount: 20000, billed: null, paid: 0, dueDate: '2026-12-05', cancelled: true }] as any };
+      expect(reserveFor(cancelled, '2026-12-01', '2027-01-31', '2026-11').recurring).toBe(0);
+    });
+
+    it('ignores salaries of months before salary payables began', () => {
+      expect(reserveFor(nov, '2026-12-01', '2027-01-31', '2026-12').salaries).toBe(0);
+    });
+
+    it('leaves out what falls due after the reserve window', () => {
+      expect(reserveFor(nov, '2026-11-01', '2026-11-30', '2026-11')).toMatchObject({ salaries: 0, recurring: 3000 + 999 });
     });
 
     it('cleans up a stored config', () => {

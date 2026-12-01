@@ -9,11 +9,11 @@
  * already materialised from its effective month on, unless money has been paid
  * against them, in which case the paid figure stands.
  */
-import { recurringAmountFor } from '@clothing-erp/shared';
+import { recurringAmountFor, recurringDueDate } from '@clothing-erp/shared';
 import prisma from '../../config/database';
 import { AppError } from '../../middleware/errorHandler';
 import { recordAudit } from '../../services/audit';
-import { Ym, dateOnly, dueDateFor, istThisMonth, monthLabel } from '../../utils/ist';
+import { Ym, dateOnly, istThisMonth, monthLabel } from '../../utils/ist';
 import { recurringDedupeKey } from './commitments';
 
 const EPSILON = 0.005;
@@ -24,6 +24,7 @@ export interface RecurringInput {
   categoryId?: number | null;
   description?: string | null;
   dueDay?: number | null;
+  dueNextMonth?: boolean;
   startMonth: Ym;
   endMonth?: Ym | null;
   amount: number;
@@ -34,6 +35,7 @@ export interface RecurringUpdate {
   categoryId?: number | null;
   description?: string | null;
   dueDay?: number | null;
+  dueNextMonth?: boolean;
   endMonth?: Ym | null;
 }
 
@@ -98,6 +100,7 @@ export async function createRecurring(input: RecurringInput, actor: Actor) {
         title: input.title,
         description: input.description || null,
         dueDay: input.dueDay ?? null,
+        dueNextMonth: input.dueNextMonth ?? false,
         startMonth: input.startMonth,
         endMonth: input.endMonth ?? null,
         createdBy: actor.userId,
@@ -135,6 +138,7 @@ export async function updateRecurring(id: number, input: RecurringUpdate, actor:
         ...(input.categoryId !== undefined ? { categoryId: input.categoryId } : {}),
         ...(input.description !== undefined ? { description: input.description || null } : {}),
         ...(input.dueDay !== undefined ? { dueDay: input.dueDay } : {}),
+        ...(input.dueNextMonth !== undefined ? { dueNextMonth: input.dueNextMonth } : {}),
         ...(input.endMonth !== undefined ? { endMonth: input.endMonth } : {}),
       },
       include,
@@ -187,6 +191,11 @@ export async function reviseRecurring(id: number, input: { effectiveMonth: Ym; a
   return shape(row);
 }
 
+function dueDateOf(recurring: { dueDay: number | null; dueNextMonth: boolean }, month: Ym): Date | null {
+  const due = recurringDueDate(recurring, month);
+  return due ? dateOnly(due) : null;
+}
+
 /**
  * Re-price the already materialised months from `fromMonth` on. A month with
  * money against it keeps its figure; a month now outside the period is voided
@@ -213,7 +222,7 @@ async function resyncMonths(tx: any, recurring: any, fromMonth: Ym) {
               amount,
               title: `${recurring.title} – ${monthLabel(p.periodMonth)}`,
               categoryId: recurring.categoryId,
-              dueDate: recurring.dueDay ? dateOnly(dueDateFor(p.periodMonth, recurring.dueDay)) : null,
+              dueDate: dueDateOf(recurring, p.periodMonth),
             },
     });
   }
@@ -244,7 +253,7 @@ export async function materialiseRecurring(month: Ym, branchId: number, userId: 
         title: `${r.title} – ${monthLabel(month)}`,
         description: r.description,
         amount,
-        dueDate: r.dueDay ? dateOnly(dueDateFor(month, r.dueDay)) : null,
+        dueDate: dueDateOf(r, month),
         sourceRefType: 'recurring_expense',
         sourceRefId: r.id,
         dedupeKey,

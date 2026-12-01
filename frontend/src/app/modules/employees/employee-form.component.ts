@@ -187,21 +187,20 @@ interface ApiResponse<T> {
               </label>
             }
 
-            @if (isEdit && !form.isActive && !form.leavingDate && form.salaryType) {
-              <p class="text-xs text-amber-400 flex items-start gap-1.5">
-                <span class="material-symbols-outlined text-base">info</span>
-                An inactive employee with no leaving date counts no salary at all. Add a leaving date so the last month is counted up to that day.
-              </p>
-            }
           </div>
 
           @if (isEdit) {
             <label class="flex flex-col gap-1.5">
               <span class="text-[10px] font-body text-on-surface-variant uppercase tracking-wider">Status</span>
               <div class="flex items-center gap-3 h-[42px]">
-                <input type="checkbox" [(ngModel)]="form.isActive" class="w-5 h-5 rounded" />
+                <input type="checkbox" [ngModel]="form.isActive" (ngModelChange)="setActive($event)" class="w-5 h-5 rounded" />
                 <span class="text-sm font-body text-on-surface">{{ form.isActive ? 'Active' : 'Inactive' }}</span>
               </div>
+              @if (!form.isActive) {
+                <p class="text-[11px] text-on-surface-variant/70">
+                  Disabled from the leaving date above (their last working day). Salary counts up to it; their commission no longer counts anywhere.
+                </p>
+              }
             </label>
           }
 
@@ -249,6 +248,9 @@ export class EmployeeFormComponent implements OnInit {
 
   /** The salary as loaded, to tell whether this save is a salary change. */
   loadedSalary: { salaryType: string; monthlySalary: number | null; perDayRate: number | null } | null = null;
+  /** Inactive employees disabled before the date stamp existed may have none; anyone else must keep one. */
+  hadLeavingDate = false;
+  loadedActive = true;
 
   private readonly thisMonth = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Kolkata',
@@ -329,6 +331,8 @@ export class EmployeeFormComponent implements OnInit {
             isActive: emp.isActive ?? true,
             password: '',
           };
+          this.hadLeavingDate = !!emp.leavingDate;
+          this.loadedActive = emp.isActive ?? true;
           this.loadedSalary = emp.salaryType
             ? {
                 salaryType: emp.salaryType,
@@ -346,8 +350,21 @@ export class EmployeeFormComponent implements OnInit {
     });
   }
 
+  /** Switching off needs a last working day (today unless one is set); switching on clears it. */
+  setActive(active: boolean): void {
+    this.form.isActive = active;
+    if (!active && !this.form.leavingDate) {
+      this.form.leavingDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    }
+    if (active) this.form.leavingDate = '';
+  }
+
   save(): void {
     if (this.saving) return;
+    if (this.isEdit && !this.form.isActive && !this.form.leavingDate && (this.hadLeavingDate || this.loadedActive)) {
+      this.notify.error('Enter the last working day (Leaving Date) for an inactive employee');
+      return;
+    }
     this.saving = true;
 
     const body: any = { ...this.form };

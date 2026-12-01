@@ -5,7 +5,7 @@ import { ActivatedRoute, RouterModule } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { inr, shortMonth as monthLabel } from '../../shared/money';
-import { RecurringExpense } from './recurring-list.component';
+import { RecurringExpense, dueLabel } from './recurring-list.component';
 
 interface Category {
   id: number;
@@ -43,7 +43,8 @@ interface MonthRow {
         @if (item) {
           <p class="mt-1 text-sm text-on-surface-variant ml-9">
             {{ item.currentAmount != null ? inr(item.currentAmount) + ' this month' : 'Not running this month' }}
-            · {{ monthLabel(item.startMonth) }} → {{ item.endMonth ? monthLabel(item.endMonth) : 'ongoing' }}
+            · {{ item.endMonth ? monthLabel(item.startMonth) + ' to ' + monthLabel(item.endMonth) : 'since ' + monthLabel(item.startMonth) }}
+            · due {{ dueLabel(item) }}
           </p>
         }
       </div>
@@ -114,6 +115,15 @@ interface MonthRow {
               </label>
             </div>
             <label class="flex flex-col gap-1.5">
+              <span class="text-[10px] uppercase tracking-wider text-on-surface-variant">Paid in</span>
+              <select [(ngModel)]="details.dueNextMonth"
+                class="px-3 py-2.5 text-sm bg-surface-container-lowest text-on-surface border border-outline-variant/15 rounded-lg focus:border-primary focus:outline-none cursor-pointer">
+                <option [ngValue]="false">The same month</option>
+                <option [ngValue]="true">The following month (like rent)</option>
+              </select>
+              <span class="text-[11px] text-on-surface-variant/70">Changing it re-dates the months not yet paid.</span>
+            </label>
+            <label class="flex flex-col gap-1.5">
               <span class="text-[10px] uppercase tracking-wider text-on-surface-variant">Last month</span>
               <input type="month" [(ngModel)]="details.endMonth" [min]="item.startMonth"
                 class="px-3 py-2.5 text-sm bg-surface-container-lowest text-on-surface border border-outline-variant/15 rounded-lg focus:border-primary focus:outline-none" />
@@ -173,7 +183,15 @@ export class RecurringDetailComponent implements OnInit {
   readonly inr = inr;
 
   revision = { amount: null as number | null, effectiveMonth: '' };
-  details = { title: '', categoryId: null as number | null, dueDay: null as number | null, endMonth: '', description: '' };
+  details = {
+    title: '',
+    categoryId: null as number | null,
+    dueDay: null as number | null,
+    dueNextMonth: false,
+    endMonth: '',
+    description: '',
+  };
+  readonly dueLabel = dueLabel;
 
   constructor(private route: ActivatedRoute, private api: ApiService, private notify: NotificationService) {}
 
@@ -201,6 +219,7 @@ export class RecurringDetailComponent implements OnInit {
           title: r.title,
           categoryId: r.categoryId,
           dueDay: r.dueDay,
+          dueNextMonth: !!r.dueNextMonth,
           endMonth: r.endMonth || '',
           description: r.description || '',
         };
@@ -242,6 +261,7 @@ export class RecurringDetailComponent implements OnInit {
         title: this.details.title.trim(),
         categoryId: this.details.categoryId,
         dueDay: this.details.dueDay ? Number(this.details.dueDay) : null,
+        dueNextMonth: this.details.dueNextMonth,
         endMonth: this.details.endMonth || null,
         description: this.details.description || null,
       })

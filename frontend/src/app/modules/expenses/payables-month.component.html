@@ -154,17 +154,18 @@
           <p class="text-[10px] uppercase tracking-widest text-on-surface-variant">Commission (variable)</p>
           <p class="mt-1 text-xl font-headline font-bold text-on-surface tabular-nums">{{ formatCurrency(o.commissions.earned) }}</p>
           <p class="mt-1 text-[11px] text-on-surface-variant/70">
-            Earned · {{ formatCurrency(o.commissions.pending) }} not yet approved ·
+            Earned by active employees · {{ formatCurrency(o.commissions.pending) }} not yet approved ·
             <a routerLink="/employees/commissions" class="text-primary hover:underline">Commissions</a>
           </p>
         </div>
       </div>
       @if (showFixedDetail) {
         <div class="border-t border-outline-variant/10 overflow-x-auto">
-          <table class="w-full text-left text-sm min-w-[640px]">
+          <table class="w-full text-left text-sm min-w-[720px]">
             <thead>
               <tr class="bg-surface-container-low/50">
                 <th class="th-label whitespace-nowrap">Fixed expense</th>
+                <th class="th-label whitespace-nowrap">Due</th>
                 <th class="th-label whitespace-nowrap text-right">Commitment</th>
                 <th class="th-label whitespace-nowrap text-right">Additions</th>
                 <th class="th-label whitespace-nowrap text-right">Deductions</th>
@@ -181,6 +182,7 @@
                       <span class="text-[11px] text-on-surface-variant/70"> ({{ s.employedDays }} of {{ s.daysInMonth }} days)</span>
                     }
                   </td>
+                  <td class="px-6 py-3 whitespace-nowrap text-on-surface-variant">{{ s.dueDate | date }}</td>
                   <td class="px-6 py-3 text-right tabular-nums">{{ formatCurrency(s.commitment) }}</td>
                   <td class="px-6 py-3 text-right tabular-nums text-green-400">{{ s.additions ? '+' + formatCurrency(s.additions) : '' }}</td>
                   <td class="px-6 py-3 text-right tabular-nums text-error">{{ s.deductions ? '−' + formatCurrency(s.deductions) : '' }}</td>
@@ -194,6 +196,7 @@
                     <a [routerLink]="['/expenses/recurring', r.id]" class="text-on-surface hover:text-primary">{{ r.title }}</a>
                     @if (r.category) { <span class="text-[11px] text-on-surface-variant/70"> · {{ r.category }}</span> }
                   </td>
+                  <td class="px-6 py-3 whitespace-nowrap text-on-surface-variant">{{ r.dueDate ? (r.dueDate | date) : '---' }}</td>
                   <td class="px-6 py-3 text-right tabular-nums">{{ formatCurrency(r.amount) }}</td>
                   <td class="px-6 py-3"></td>
                   <td class="px-6 py-3"></td>
@@ -207,7 +210,7 @@
                 </tr>
               }
               @if (!o.commitments.salaries.length && !o.commitments.recurring.length) {
-                <tr><td colspan="6" class="px-6 py-6 text-center text-on-surface-variant">No fixed commitments this month.</td></tr>
+                <tr><td colspan="7" class="px-6 py-6 text-center text-on-surface-variant">No fixed commitments this month.</td></tr>
               }
             </tbody>
           </table>

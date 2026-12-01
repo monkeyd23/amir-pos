@@ -1248,6 +1248,9 @@ model RecurringExpense {
   title       String
   description String?
   dueDay      Int? // 1 to 31, clamped into short months
+  // Paid in arrears: a month's bill falls due on dueDay of the FOLLOWING month
+  // (rent for November is paid by 5 December).
+  dueNextMonth Boolean  @default(false)
   startMonth  String // "2026-08", the first month it applies to
   endMonth    String? // last month it applies to; NULL = until stopped
   createdBy   Int

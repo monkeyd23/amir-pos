@@ -14,21 +14,6 @@ beforeEach(() => {
 
 const BASE = '/api/v1/employees';
 
-// Attendance is status-based now (§3.2) — clockIn/clockOut are dead legacy
-// columns. The full attendance + payroll suite lives in payroll.test.ts.
-const fakeAttendance = {
-  id: 1,
-  userId: 1,
-  branchId: 1,
-  date: new Date(Date.UTC(2026, 5, 8)),
-  status: 'present',
-  manualDeduction: '0',
-  note: null,
-  markedBy: 2,
-  user: { id: 1, firstName: 'Admin', lastName: 'User' },
-  branch: { id: 1, name: 'Main Branch' },
-};
-
 const fakeCommission = {
   id: 1,
   userId: 1,
@@ -44,7 +29,7 @@ const fakeCommission = {
 };
 
 describe('Employees Module', () => {
-  // ─── GET /attendance ──────────────────────────────────
+  // ─── GET /commissions ─────────────────────────────────
   describe('GET /commissions', () => {
     it('should list commissions', async () => {
       prismaMock.commission.findMany.mockResolvedValue([fakeCommission]);

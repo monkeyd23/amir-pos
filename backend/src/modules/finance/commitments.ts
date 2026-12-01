@@ -19,7 +19,9 @@ import {
   SalaryCommitment,
   netSalary,
   recurringAmountFor,
+  recurringDueDate,
   salaryCommitment,
+  salaryDueDate,
 } from '@clothing-erp/shared';
 import prisma from '../../config/database';
 import { fullName } from '../../utils/helpers';
@@ -61,9 +63,11 @@ export interface SalaryEmployee {
 }
 
 /**
- * The commitment one employee carries in `month`. An employee switched off
- * without a leaving date is treated as gone: there is no date to pro-rate to,
- * and an inactive person must never inflate the floor price.
+ * The commitment one employee carries in `month`. Switching someone off
+ * stamps their last working day (`leavingDate`), so they count up to that day
+ * and never after: the month they leave is pro-rated as a final settlement.
+ * An employee switched off before that stamp existed has no date to pro-rate
+ * to and is treated as gone, so an inactive person never inflates the floor.
  */
 export function employeeCommitment(employee: SalaryEmployee, month: Ym): SalaryCommitment | null {
   if (!employee.isActive && !employee.leavingDate) return null;
@@ -89,6 +93,8 @@ export interface SalaryLine extends SalaryCommitment, NetSalary {
   payableId: number | null;
   /** The old payroll already settled this month: its figure stands. */
   legacyPayroll: boolean;
+  /** When it falls due: the payable's own date, else the 5th of the next month. */
+  dueDate: string;
 }
 
 export interface RecurringLine {
@@ -97,10 +103,15 @@ export interface RecurringLine {
   category: string | null;
   /** The committed amount (the revision in force). */
   amount: number;
-  /** This month's bill when it differs from the commitment (owner-edited payable). */
+  /** This month's bill when one has been raised (the owner may have edited it). */
   billed: number | null;
   paid: number;
   payableId: number | null;
+  /** When it falls due: the payable's own date, else from the expense's due day. */
+  dueDate: string | null;
+  dueNextMonth: boolean;
+  /** This month's entry was cancelled in Expenses: nothing is owed for it. */
+  cancelled: boolean;
 }
 
 export interface MonthCommitments {
@@ -112,6 +123,7 @@ export interface MonthCommitments {
     salaryCommitment: number;
     /** After the month's additions and deductions. */
     salaryNetPayable: number;
+    /** Each recurring expense at this month's bill, else its configured amount. */
     recurring: number;
     /** Salaries (configured) + recurring: what the floor price recovers. */
     fixedCommitment: number;
@@ -140,8 +152,18 @@ export async function monthCommitments(month: Ym, branchId: number): Promise<Mon
       orderBy: { title: 'asc' },
     }),
     prisma.payable.findMany({
-      where: { branchId, periodMonth: month, source: { in: ['payroll', 'recurring_expense'] }, status: { not: 'void' } },
-      select: { id: true, source: true, userId: true, sourceRefId: true, sourceRefType: true, amount: true, paidAmount: true },
+      where: { branchId, periodMonth: month, source: { in: ['payroll', 'recurring_expense'] } },
+      select: {
+        id: true,
+        source: true,
+        userId: true,
+        sourceRefId: true,
+        sourceRefType: true,
+        amount: true,
+        paidAmount: true,
+        dueDate: true,
+        status: true,
+      },
     }),
     prisma.salaryPeriod.findMany({
       where: { month, status: { in: ['finalised', 'paid'] } },
@@ -154,7 +176,12 @@ export async function monthCommitments(month: Ym, branchId: number): Promise<Mon
   // salary period) or the one raised here, never both (see salary-payables.ts).
   const salaryPayableByUser = new Map<number, (typeof payables)[number]>();
   const recurringPayableById = new Map<number, (typeof payables)[number]>();
+  const cancelledRecurring = new Set<number>();
   for (const p of payables) {
+    if (p.status === 'void') {
+      if (p.source === 'recurring_expense' && p.sourceRefId != null) cancelledRecurring.add(p.sourceRefId);
+      continue;
+    }
     if (p.source === 'payroll' && p.userId != null) salaryPayableByUser.set(p.userId, p);
     if (p.source === 'recurring_expense' && p.sourceRefType === 'recurring_expense' && p.sourceRefId != null) {
       recurringPayableById.set(p.sourceRefId, p);
@@ -183,6 +210,7 @@ export async function monthCommitments(month: Ym, branchId: number): Promise<Mon
       paid: payable ? Number(payable.paidAmount) : 0,
       payableId: payable?.id ?? null,
       legacyPayroll: legacyNet != null,
+      dueDate: payable?.dueDate ? ymdOf(payable.dueDate) : salaryDueDate(month),
     });
   }
 
@@ -199,13 +227,18 @@ export async function monthCommitments(month: Ym, branchId: number): Promise<Mon
       billed: payable ? Number(payable.amount) : null,
       paid: payable ? Number(payable.paidAmount) : 0,
       payableId: payable?.id ?? null,
+      dueDate: payable?.dueDate ? ymdOf(payable.dueDate) : recurringDueDate(r, month),
+      dueNextMonth: r.dueNextMonth,
+      cancelled: !payable && cancelledRecurring.has(r.id),
     });
   }
 
   const sum = (xs: number[]) => r2(xs.reduce((a, b) => a + b, 0));
   const salaryCommitmentTotal = sum(salaries.map((s) => s.commitment));
   const salaryNet = sum(salaries.map((s) => s.netPayable));
-  const recurringTotal = sum(recurringLines.map((r) => r.amount));
+  // The month's bill is what the month costs: an owner who corrects this
+  // month's electricity in Expenses moves the commitment (and the floor) too.
+  const recurringTotal = sum(recurringLines.map((r) => r.billed ?? r.amount));
   return {
     month,
     salaries,
@@ -229,13 +262,14 @@ export async function currentFixedCommitment(branchId: number): Promise<number> 
 /**
  * Commissions for the month, straight off the existing Commission rows (by the
  * pay period they were calculated for). Read-only: the commission module
- * stays the only place they are calculated or paid.
+ * stays the only place they are calculated or paid. Active employees only:
+ * someone who has left counts nowhere in the month's figures.
  */
 export async function monthCommissions(month: Ym, branchId: number) {
   const { start, end } = monthBounds(month);
   const rows = await prisma.commission.groupBy({
     by: ['status'],
-    where: { payPeriodStart: { gte: start, lt: end }, user: { branchId } },
+    where: { payPeriodStart: { gte: start, lt: end }, user: { branchId, isActive: true } },
     _sum: { amount: true },
     _count: { _all: true },
   });

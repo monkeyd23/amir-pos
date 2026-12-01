@@ -3,7 +3,10 @@ import prisma from '../../config/database';
 import { AppError } from '../../middleware/errorHandler';
 import { getPagination, buildPaginationMeta, fullName } from '../../utils/helpers';
 import { getSetting } from '../settings/service';
-import { Ym, dateOnly, istThisMonth, monthOf, toIstMonth, ymdOf } from '../../utils/ist';
+import { Ym, dateOnly, istThisMonth, istToday, monthBounds, monthOf, toIstMonth, toIstYmd, ymdOf } from '../../utils/ist';
+
+const IST_OFFSET_MS = 5.5 * 3600_000;
+import { recordAudit } from '../../services/audit';
 import { SalaryTypeValue } from '@clothing-erp/shared';
 import { num, round2 } from './money';
 import { pushCommissionPayable } from '../payables/autopush';
@@ -230,7 +233,19 @@ export class EmployeeService {
     }
 
     const joining = body.joiningDate !== undefined ? body.joiningDate : user.joiningDate ? ymdOf(user.joiningDate) : null;
-    const leaving = body.leavingDate !== undefined ? body.leavingDate : user.leavingDate ? ymdOf(user.leavingDate) : null;
+    let leaving = body.leavingDate !== undefined ? body.leavingDate : user.leavingDate ? ymdOf(user.leavingDate) : null;
+
+    // Switching someone off always stamps their last working day (today
+    // unless one is given): salary counts up to it and never after, and the
+    // Inactive list shows when they left. Switching them back on clears it.
+    const disabling = body.isActive === false && user.isActive;
+    const enabling = body.isActive === true && !user.isActive;
+    if (disabling && !leaving) leaving = istToday();
+    if (enabling && body.leavingDate === undefined) leaving = null;
+    const staysInactive = body.isActive === false || (body.isActive === undefined && !user.isActive);
+    if (staysInactive && !leaving && user.leavingDate) {
+      throw new AppError('An inactive employee keeps their last working day; change it rather than clearing it', 400);
+    }
     checkDates(joining, leaving);
 
     const data: any = {};
@@ -246,14 +261,24 @@ export class EmployeeService {
     if (body.joiningDate !== undefined) {
       data.joiningDate = body.joiningDate ? dateOnly(body.joiningDate) : null;
     }
-    if (body.leavingDate !== undefined) {
-      data.leavingDate = body.leavingDate ? dateOnly(body.leavingDate) : null;
+    if (body.leavingDate !== undefined || disabling || enabling) {
+      data.leavingDate = leaving ? dateOnly(leaving) : null;
     }
     // Only reset the password when a new one is supplied (blank = keep current).
     if (body.password) data.passwordHash = await bcrypt.hash(body.password, 12);
 
     await prisma.$transaction(async (tx: any) => {
       await tx.user.update({ where: { id }, data });
+      if (disabling || enabling) {
+        await recordAudit(tx, {
+          action: disabling ? 'employee.disabled' : 'employee.enabled',
+          entityType: 'user',
+          entityId: id,
+          userId: actor.userId || null,
+          branchId: user.branchId,
+          data: disabling ? { lastWorkingDay: leaving } : {},
+        });
+      }
       // A salary is never edited in place: a change is a revision from a
       // month on, so earlier months keep what they were (KAN-12).
       if (body.salaryType) {
@@ -369,6 +394,100 @@ export class EmployeeService {
         },
       },
     };
+  }
+
+  /**
+   * One month of commission, day by day, for the Commissions page. Active
+   * employees only: someone who has been switched off counts nowhere. Each
+   * day carries its bills, so opening a day needs no second request. Days are
+   * BILL dates (sale.businessDate, else when the sale was made), like the list.
+   * Read-only: calculating and paying stay where they were.
+   */
+  async commissionDays(month: Ym, branchId?: number) {
+    const { start, end } = monthBounds(month);
+    const [rows, staff] = await Promise.all([
+      prisma.commission.findMany({
+        where: {
+          user: { isActive: true, ...(branchId ? { branchId } : {}) },
+          sale: {
+            OR: [
+              { businessDate: { gte: start, lt: end } },
+              {
+                businessDate: null,
+                createdAt: { gte: new Date(start.getTime() - IST_OFFSET_MS), lt: new Date(end.getTime() - IST_OFFSET_MS) },
+              },
+            ],
+          },
+        },
+        select: {
+          id: true,
+          userId: true,
+          amount: true,
+          rate: true,
+          status: true,
+          sale: { select: { id: true, saleNumber: true, total: true, businessDate: true, createdAt: true } },
+        },
+      }),
+      prisma.user.findMany({
+        where: { isActive: true, ...(branchId ? { branchId } : {}) },
+        select: { id: true, firstName: true, lastName: true, commissionRate: true },
+        orderBy: { firstName: 'asc' },
+      }),
+    ]);
+
+    type Bill = { id: number; userId: number; amount: number; rate: number; status: string; saleId: number; saleNumber: string; saleTotal: number };
+    type Day = { date: string; total: number; pending: number; paid: number; byUser: Record<number, number>; bills: Bill[] };
+    const days = new Map<string, Day>();
+    const byUser = new Map<number, { total: number; pending: number; paid: number }>();
+    for (const c of rows) {
+      const date = c.sale.businessDate ? ymdOf(c.sale.businessDate) : toIstYmd(c.sale.createdAt);
+      const amount = num(c.amount);
+      let day = days.get(date);
+      if (!day) {
+        day = { date, total: 0, pending: 0, paid: 0, byUser: {}, bills: [] };
+        days.set(date, day);
+      }
+      day.total += amount;
+      if (c.status === 'paid') day.paid += amount;
+      else if (c.status === 'pending') day.pending += amount;
+      day.byUser[c.userId] = (day.byUser[c.userId] ?? 0) + amount;
+      day.bills.push({
+        id: c.id,
+        userId: c.userId,
+        amount,
+        rate: num(c.rate),
+        status: c.status,
+        saleId: c.sale.id,
+        saleNumber: c.sale.saleNumber,
+        saleTotal: num(c.sale.total),
+      });
+      const u = byUser.get(c.userId) ?? { total: 0, pending: 0, paid: 0 };
+      u.total += amount;
+      if (c.status === 'paid') u.paid += amount;
+      else if (c.status === 'pending') u.pending += amount;
+      byUser.set(c.userId, u);
+    }
+
+    // Columns: everyone active who earns commission, or earned some this month.
+    const employees = staff
+      .filter((e) => num(e.commissionRate) > 0 || byUser.has(e.id))
+      .map((e) => {
+        const t = byUser.get(e.id) ?? { total: 0, pending: 0, paid: 0 };
+        return { id: e.id, name: fullName(e), total: round2(t.total), pending: round2(t.pending), paid: round2(t.paid) };
+      });
+
+    const list = [...days.values()]
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .map((d) => ({
+        ...d,
+        total: round2(d.total),
+        pending: round2(d.pending),
+        paid: round2(d.paid),
+        byUser: Object.fromEntries(Object.entries(d.byUser).map(([k, v]) => [k, round2(v)])),
+        bills: d.bills.sort((a, b) => a.saleNumber.localeCompare(b.saleNumber)),
+      }));
+    const sum = (k: 'total' | 'pending' | 'paid') => round2(list.reduce((s, d) => s + d[k], 0));
+    return { month, employees, days: list, totals: { total: sum('total'), pending: sum('pending'), paid: sum('paid') } };
   }
 
   /**
@@ -624,6 +743,8 @@ export class EmployeeService {
       startDate: string;
       endDate: string;
       userId?: number;
+      /** Leave out anyone who has since been switched off (the day-wise page). */
+      activeOnly?: boolean;
     },
     actor?: { userId: number; branchId?: number }
   ) {
@@ -635,6 +756,7 @@ export class EmployeeService {
       sale: this.billDateSaleFilter(query.startDate, query.endDate),
     };
     if (query.userId) where.userId = query.userId;
+    if (query.activeOnly) where.user = { isActive: true };
 
     // updateMany can't filter on a relation, so resolve the rows first. This
     // read is repeated INSIDE the transaction below — a read out here could go
