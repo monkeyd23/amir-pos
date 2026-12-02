@@ -6,8 +6,6 @@ import { PageHeaderComponent } from '../../shared/page-header/page-header.compon
 import { NotificationService } from '../../core/services/notification.service';
 import { ApiService } from '../../core/services/api.service';
 import { BranchService } from '../../core/services/branch.service';
-import { AuthService } from '../../core/services/auth.service';
-import { DEFAULT_RECOVERY_MARKUP_PCT } from '@clothing-erp/shared';
 
 interface Branch {
   id: number;
@@ -112,11 +110,6 @@ export class SettingsComponent implements OnInit {
   returnWindowDays = 15;
   savingReturnWindow = false;
 
-  // KAN-8: the recovery markup behind the billing screen's floor price. Owner only.
-  recoveryMarkupPct = DEFAULT_RECOVERY_MARKUP_PCT;
-  savingRecoveryMarkup = false;
-  readonly isOwner: boolean;
-
   // §8.3 — EOD variance threshold (₹). One value applied to Cash/UPI/Card alike.
   varianceThreshold = 50;
   savingVarianceThreshold = false;
@@ -162,11 +155,8 @@ export class SettingsComponent implements OnInit {
   constructor(
     private notification: NotificationService,
     private api: ApiService,
-    private branchService: BranchService,
-    auth: AuthService
-  ) {
-    this.isOwner = auth.hasRole(['owner']);
-  }
+    private branchService: BranchService
+  ) {}
 
   ngOnInit(): void {
     this.loadStoreInfo();
@@ -178,7 +168,6 @@ export class SettingsComponent implements OnInit {
     this.loadPaymentAccounts();
     this.loadReturnWindow();
     this.loadVarianceThreshold();
-    this.loadRecoveryMarkup();
     this.loadTaxEnabled();
   }
 
@@ -227,30 +216,6 @@ export class SettingsComponent implements OnInit {
       error: (err) => {
         this.savingReturnWindow = false;
         this.notification.error(err.error?.error || 'Failed to update return window');
-      },
-    });
-  }
-
-  loadRecoveryMarkup(): void {
-    this.api.get<any>('/settings/recovery-markup').subscribe({
-      next: (res) => {
-        if (res.data?.recoveryMarkupPct != null) this.recoveryMarkupPct = res.data.recoveryMarkupPct;
-      },
-      error: () => {},
-    });
-  }
-
-  saveRecoveryMarkup(): void {
-    if (this.savingRecoveryMarkup) return;
-    this.savingRecoveryMarkup = true;
-    this.api.put<any>('/settings/recovery-markup', { recoveryMarkupPct: this.recoveryMarkupPct }).subscribe({
-      next: () => {
-        this.savingRecoveryMarkup = false;
-        this.notification.success('Recovery markup updated');
-      },
-      error: (err) => {
-        this.savingRecoveryMarkup = false;
-        this.notification.error(err.error?.error || 'Failed to update recovery markup');
       },
     });
   }

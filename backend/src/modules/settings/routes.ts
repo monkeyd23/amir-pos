@@ -8,8 +8,6 @@ import {
   RETURN_WINDOW_SETTING,
   returnWindowDays,
 } from '../pos/return-window';
-import { recoveryMarkupPct } from '../pos/discount-guidance';
-import { MAX_RECOVERY_MARKUP_PCT, RECOVERY_MARKUP_SETTING } from '@clothing-erp/shared';
 import { recordAudit } from '../../services/audit';
 import prisma from '../../config/database';
 import {
@@ -85,37 +83,6 @@ router.put(
       }
       await setSetting(RETURN_WINDOW_SETTING, days);
       res.json({ success: true, data: { returnWindowDays: days }, message: 'Return window updated' });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-
-// KAN-8: the recovery markup (default 52%). A line's floor price on the billing
-// screen is its landing cost marked up by this much, rounded up to ₹5
-// (`shared/src/discount-guidance.ts`). Only the owner changes it.
-router.get('/recovery-markup', async (_req: AuthRequest, res: Response, next: NextFunction) => {
-  try {
-    res.json({ success: true, data: { recoveryMarkupPct: await recoveryMarkupPct() } });
-  } catch (error) {
-    next(error);
-  }
-});
-router.put(
-  '/recovery-markup',
-  authorize('owner'),
-  async (req: AuthRequest, res: Response, next: NextFunction) => {
-    try {
-      const raw = req.body.recoveryMarkupPct;
-      const pct = raw === '' || raw == null ? NaN : Number(raw);
-      if (!Number.isFinite(pct) || pct < 0 || pct > MAX_RECOVERY_MARKUP_PCT) {
-        return res.status(400).json({
-          success: false,
-          error: `The recovery markup must be a number from 0 to ${MAX_RECOVERY_MARKUP_PCT}`,
-        });
-      }
-      await setSetting(RECOVERY_MARKUP_SETTING, pct);
-      res.json({ success: true, data: { recoveryMarkupPct: pct }, message: 'Recovery markup updated' });
     } catch (error) {
       next(error);
     }

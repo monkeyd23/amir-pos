@@ -401,37 +401,6 @@
                             <span class="text-primary/60 font-body">{{ item.brandName }}</span>
                           }
                         </div>
-                        <!--
-                          KAN-8: floor-price guidance, owner and manager only.
-                          The chip is the line's final unit price after its own
-                          and its share of the bill discounts, graded against
-                          the floor (green), landing cost (amber) or below it
-                          (red). Display only; it never stops a sale.
-                        -->
-                        @if (getLineGuidance(item); as g) {
-                          <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px]" data-testid="line-guidance">
-                            <span class="font-mono text-on-surface-variant/70">
-                              Floor {{ formatCurrency(g.floorPrice) }} · Max disc {{ g.maxDiscountPct | number:'1.0-1' }}%
-                            </span>
-                            <span
-                              class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border font-semibold"
-                              [class]="g.level === 'green'
-                                ? 'bg-green-500/10 border-green-500/30 text-green-400'
-                                : g.level === 'amber'
-                                  ? 'bg-amber-500/15 border-amber-500/30 text-amber-400'
-                                  : 'bg-error/15 border-error/30 text-error'"
-                              [attr.data-level]="g.level"
-                              data-testid="line-guidance-price"
-                            >
-                              <span class="font-mono">{{ formatCurrency(g.finalUnitPrice) }}{{ item.quantity > 1 ? ' each' : '' }}</span>
-                              @if (g.level === 'amber') {
-                                <span>· {{ formatShortfall(g.shortfall) }} below floor</span>
-                              } @else if (g.level === 'red') {
-                                <span>· Below cost, loss {{ formatShortfall(g.shortfall) }}</span>
-                              }
-                            </span>
-                          </div>
-                        }
                         @if (item.offer) {
                           <!-- flex-wrap: the article cell is narrow, so the
                                offer text and the upsell each take their own
@@ -1440,10 +1409,6 @@
           <div>
             <h2 class="text-base font-headline font-bold text-on-surface">Owner Discretion Discount</h2>
             <p class="text-sm font-body text-on-surface-variant mt-1">Total ₹{{ discretionaryDiscountTotal | number:'1.0-0' }} across {{ cart.length }} line(s). Enter the Owner PIN to authorise.</p>
-            <!-- KAN-8: read-only guidance count; no extra step. -->
-            @if (guidanceSummaryText; as summary) {
-              <p class="text-xs font-body text-on-surface-variant/80 mt-2" data-testid="discretionary-pin-guidance">{{ summary }}</p>
-            }
           </div>
           <input
             type="password" inputmode="numeric"
