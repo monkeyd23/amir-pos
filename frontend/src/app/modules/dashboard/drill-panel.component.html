@@ -163,7 +163,7 @@
               @for (m of [
                 { label: 'Sales', value: (d.value | inr) },
                 { label: 'Bills', value: d.bills },
-                { label: 'UPT', value: d.upt ?? '—' },
+                { label: 'Avg Articles per Bill', value: d.upt ?? '—' },
                 { label: 'Return rate', value: d.returnRate != null ? d.returnRate + '%' : '—' },
               ]; track m.label) {
                 <div class="rounded-xl bg-surface-container-high/60 px-4 py-3">
@@ -173,7 +173,7 @@
               }
             </dl>
             <p class="mt-3 text-[12px] leading-relaxed text-on-surface-variant">
-              Sales alone can flatter someone who happened to serve bigger baskets. Read them with UPT and the return rate.
+              Sales alone can flatter someone who happened to serve bigger baskets. Read them with articles per bill and the return rate.
             </p>
             <h3 class="mb-2 mt-6 text-[12px] font-bold uppercase tracking-wider text-on-surface-variant">Pieces they sold that came back (30 days)</h3>
             @if (d.returns.length === 0) {

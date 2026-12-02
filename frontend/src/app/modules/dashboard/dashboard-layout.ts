@@ -58,7 +58,7 @@ export const BOXES: readonly BoxDef[] = [
   { id: 'bills', element: 'sales', title: 'Bills Raised', zone: 'B', w: 3, h: 2, minW: 2, minH: 2 },
   { id: 'avg-bill', element: 'sales', title: 'Avg Bill Value', zone: 'B', w: 3, h: 2, minW: 2, minH: 2 },
   { id: 'profit', element: 'profit', title: 'Gross Profit & Margin', zone: 'B', w: 3, h: 2, minW: 3, minH: 2 },
-  { id: 'basket', element: 'basket', title: 'Basket', zone: 'C', w: 12, h: 1, minW: 6, minH: 1 },
+  { id: 'basket', element: 'basket', title: 'Basket', zone: 'C', w: 12, h: 2, minW: 6, minH: 2 },
   { id: 'returns', element: 'returns', title: 'Returns', zone: 'D', w: 4, h: 2, minW: 3, minH: 2 },
   { id: 'customers', element: 'customers', title: 'Customers Served', zone: 'D', w: 4, h: 2, minW: 3, minH: 2 },
   { id: 'discount', element: 'discount', title: 'Discount', zone: 'D', w: 4, h: 2, minW: 3, minH: 2 },
