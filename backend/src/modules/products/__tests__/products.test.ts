@@ -171,6 +171,61 @@ describe('Products Module', () => {
     });
   });
 
+  // ─── GET /?inStock=true (KAN-14: hide sold-out articles) ─────
+  describe('GET / (inStock filter)', () => {
+    const inStockAtBranch1 = {
+      some: {
+        isActive: true,
+        inventory: { some: { branchId: 1, quantity: { gt: 0 } } },
+      },
+    };
+
+    it('filters in the query, so the page and the total skip sold-out products', async () => {
+      prismaMock.product.findMany.mockResolvedValue([]);
+      prismaMock.product.count.mockResolvedValue(0);
+
+      const res = await request(app)
+        .get(`${BASE}?inStock=true`)
+        .set('Authorization', authHeader(testUsers.cashier));
+
+      expect(res.status).toBe(200);
+      expect(prismaMock.product.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: expect.objectContaining({ variants: inStockAtBranch1 }) })
+      );
+      expect(prismaMock.product.count).toHaveBeenCalledWith({
+        where: expect.objectContaining({ variants: inStockAtBranch1 }),
+      });
+    });
+
+    it('needs the in-stock piece to be in the size asked for', async () => {
+      prismaMock.product.findMany.mockResolvedValue([]);
+      prismaMock.product.count.mockResolvedValue(0);
+
+      await request(app)
+        .get(`${BASE}?inStock=true&size=M`)
+        .set('Authorization', authHeader(testUsers.cashier));
+
+      expect(prismaMock.product.count).toHaveBeenCalledWith({
+        where: expect.objectContaining({
+          variants: { some: { ...inStockAtBranch1.some, size: 'M' } },
+        }),
+      });
+    });
+
+    it('lists every product when the filter is off', async () => {
+      prismaMock.product.findMany.mockResolvedValue([]);
+      prismaMock.product.count.mockResolvedValue(0);
+
+      await request(app)
+        .get(`${BASE}?inStock=false`)
+        .set('Authorization', authHeader(testUsers.cashier));
+
+      expect(prismaMock.product.count).toHaveBeenCalledWith({
+        where: expect.not.objectContaining({ variants: expect.anything() }),
+      });
+    });
+  });
+
   // ─── GET / stock column (branch-scoped, one query per page) ──
   describe('GET / (in-stock quantity per product)', () => {
     // A product whose variants live in more than one branch: only branch 1,

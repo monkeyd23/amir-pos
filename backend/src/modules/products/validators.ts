@@ -74,6 +74,7 @@ export const listProductsSchema = z.object({
     size: z.string().optional(),
     color: z.string().optional(),
     search: z.string().optional(),
+    inStock: z.enum(['true', 'false']).optional(),
   }),
 });
 
