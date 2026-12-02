@@ -51,6 +51,7 @@ import {
   round1,
   round2,
   Scope,
+  tradingDays,
   uptBaseline,
 } from './metrics';
 import { DayRange, resolvePeriod, ResolvedPeriod } from './periods';
@@ -193,13 +194,25 @@ export async function getDashboard(viewer: DashboardViewer, query: DashboardQuer
     if (t) {
       const upt = (x: PeriodTotals | null) => (x ? ratio(x.items, x.bills) : null);
       const aiv = (x: PeriodTotals | null) => (x ? ratio(x.totalSales, x.items) : null);
-      const baseline = await uptBaseline(scopeFor('basket'), period.current.from);
+      // KAN-21: pieces per trading day, only for a period longer than a day.
+      const multiDay = period.current.from !== period.current.to;
+      const [baseline, daysCur, daysPrev] = await Promise.all([
+        uptBaseline(scopeFor('basket'), period.current.from),
+        multiDay ? tradingDays(scopeFor('basket'), period.current) : Promise.resolve(0),
+        multiDay ? tradingDays(scopeFor('basket'), period.previous) : Promise.resolve(0),
+      ]);
+      const perDayCur = multiDay ? ratio(t.cur.items, daysCur) : null;
+      const perDayPrev = multiDay ? ratio(t.prev.items, daysPrev) : null;
       out.basket = {
         upt: upt(t.cur) != null ? round2(upt(t.cur)!) : null,
         avgItemValue: aiv(t.cur) != null ? round2(aiv(t.cur)!) : null,
         items: t.cur.items,
+        itemsPerDay: perDayCur != null ? round1(perDayCur) : null,
+        tradingDays: multiDay ? daysCur : null,
         uptBaseline8w: baseline,
         compare: {
+          itemsPerDay: multiDay ? { prev: compare(perDayCur, perDayPrev) } : null,
+          items: withYoy(compare(t.cur.items, t.prev.items), level('basket') === 'own' ? null : lyRange, () => compare(t.cur.items, t.ly!.items)),
           upt: withYoy(compare(upt(t.cur), upt(t.prev)), level('basket') === 'own' ? null : lyRange, () => compare(upt(t.cur), upt(t.ly))),
           uptVsBaseline: baseline != null ? compare(upt(t.cur), baseline) : null,
           avgItemValue: { prev: compare(aiv(t.cur), aiv(t.prev)) },

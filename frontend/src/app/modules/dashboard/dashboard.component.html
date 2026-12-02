@@ -231,26 +231,50 @@
         <!-- ─── Zone C: basket strip ────────────────────────────────────── -->
         <ng-template dashBox="basket">
           @if (d.basket; as b) {
-            <div class="flex h-full flex-wrap items-center gap-x-8 gap-y-2 rounded-[0.875rem] border border-outline-variant/15 bg-surface-container-low px-5 py-3 pr-12 text-[14px]">
-              <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <span class="font-semibold text-on-surface-variant">UPT</span>
-                <span class="font-headline text-lg font-bold tabular-nums text-on-surface">{{ b.upt ?? '—' }}</span>
-                <dash-compare [c]="b.compare.upt.prev" [label]="compareLabel()" />
-                @if (b.compare.upt.yoy && !b.compare.upt.yoy.noData) {
-                  <dash-compare [c]="b.compare.upt.yoy" label="YoY" />
-                }
-                @if (b.uptBaseline8w != null) {
-                  <span class="text-on-surface-variant">· own 8-week avg <b class="tabular-nums text-on-surface">{{ b.uptBaseline8w }}</b></span>
-                }
+            <div
+              class="grid h-full content-center gap-x-6 gap-y-3 rounded-[0.875rem] border border-outline-variant/15 bg-surface-container-low px-5 py-3 pr-12 text-[13px]"
+              [class]="b.itemsPerDay != null ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-2 lg:grid-cols-3'"
+            >
+              <div class="min-w-0">
+                <p class="font-semibold text-on-surface-variant">Articles Sold</p>
+                <p class="font-headline text-xl font-bold tabular-nums text-on-surface" data-testid="articles-sold">{{ b.items | indian }}</p>
+                <div class="flex flex-wrap gap-x-3">
+                  <dash-compare [c]="b.compare.items.prev" [label]="compareLabel()" as="count" />
+                  @if (b.compare.items.yoy && !b.compare.items.yoy.noData) {
+                    <dash-compare [c]="b.compare.items.yoy" label="YoY" as="count" />
+                  }
+                </div>
               </div>
-              <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <span class="font-semibold text-on-surface-variant">Avg Item Value</span>
-                <span class="font-headline text-lg font-bold tabular-nums text-on-surface">{{ b.avgItemValue | inr }}</span>
-                <dash-compare [c]="b.compare.avgItemValue.prev" [label]="compareLabel()" />
-              </div>
-              @if (b.ownOnly) {
-                <span class="text-[12px] text-on-surface-variant">Your bills only</span>
+              @if (b.itemsPerDay != null) {
+                <div class="min-w-0" title="Pieces sold ÷ the {{ b.tradingDays }} day{{ b.tradingDays === 1 ? '' : 's' }} the shop billed in this period">
+                  <p class="font-semibold text-on-surface-variant">Avg Articles per Day</p>
+                  <p class="font-headline text-xl font-bold tabular-nums text-on-surface" data-testid="articles-per-day">{{ b.itemsPerDay }}</p>
+                  @if (b.compare.itemsPerDay; as c) {
+                    <dash-compare [c]="c.prev" [label]="compareLabel()" />
+                  }
+                </div>
               }
+              <div class="min-w-0">
+                <p class="font-semibold text-on-surface-variant">Avg Articles per Bill</p>
+                <p class="font-headline text-xl font-bold tabular-nums text-on-surface">{{ b.upt ?? '—' }}</p>
+                <div class="flex flex-wrap gap-x-3">
+                  <dash-compare [c]="b.compare.upt.prev" [label]="compareLabel()" />
+                  @if (b.compare.upt.yoy && !b.compare.upt.yoy.noData) {
+                    <dash-compare [c]="b.compare.upt.yoy" label="YoY" />
+                  }
+                  @if (b.uptBaseline8w != null) {
+                    <span class="text-on-surface-variant">8-week avg <b class="tabular-nums text-on-surface">{{ b.uptBaseline8w }}</b></span>
+                  }
+                </div>
+              </div>
+              <div class="min-w-0">
+                <p class="font-semibold text-on-surface-variant">Avg Item Value</p>
+                <p class="font-headline text-xl font-bold tabular-nums text-on-surface">{{ b.avgItemValue | inr }}</p>
+                <dash-compare [c]="b.compare.avgItemValue.prev" [label]="compareLabel()" />
+                @if (b.ownOnly) {
+                  <p class="text-[12px] text-on-surface-variant">Your bills only</p>
+                }
+              </div>
             </div>
           }
         </ng-template>
@@ -419,7 +443,7 @@
                           <span class="block h-full rounded-full bg-primary/70" [style.width.%]="staffBarPct(s)"></span>
                         </span>
                         <span class="mt-1 block text-[12px] tabular-nums text-on-surface-variant">
-                          {{ s.value | inr }} · {{ s.bills }} bill{{ s.bills === 1 ? '' : 's' }} · UPT {{ s.upt ?? '—' }}
+                          {{ s.value | inr }} · {{ s.bills }} bill{{ s.bills === 1 ? '' : 's' }} · {{ s.upt ?? '—' }} articles/bill
                         </span>
                       </button>
                     </li>

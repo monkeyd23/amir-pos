@@ -126,6 +126,24 @@ export async function periodTotals(scope: Scope, range: DayRange): Promise<Perio
   };
 }
 
+/**
+ * KAN-21: the trading days in a range that raised at least one bill, the base
+ * for "Avg Articles per Day". Days the shop did not bill (closed, or a period
+ * not over yet) do not drag the average down. Separate from `periodTotals`
+ * because reports add those up across branches, and days would double count.
+ */
+export async function tradingDays(scope: Scope, range: DayRange): Promise<number> {
+  const { from, to } = bounds(range);
+  const [row] = await prisma.$queryRaw<any[]>`
+    SELECT COUNT(DISTINCT s."businessDate") AS days
+    FROM sales s
+    WHERE s."branchId" = ${scope.branchId}
+      AND s."businessDate" BETWEEN ${from} AND ${to}
+      AND s.status <> 'void'
+      ${ownSales(scope)}`;
+  return Number(row?.days ?? 0);
+}
+
 export interface RefundSummary {
   count: number;
   value: number;

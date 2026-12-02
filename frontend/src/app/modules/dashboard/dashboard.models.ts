@@ -46,9 +46,19 @@ export interface ProfitBlock {
 export interface BasketBlock {
   upt: number | null;
   avgItemValue: number | null;
+  /** Pieces billed in the period (gross, like Bills Raised). */
   items: number;
+  /** KAN-21: pieces per trading day that billed; null for a one-day period. */
+  itemsPerDay: number | null;
+  tradingDays: number | null;
   uptBaseline8w: number | null;
-  compare: { upt: Compared; uptVsBaseline: Comparison | null; avgItemValue: { prev: Comparison } };
+  compare: {
+    items: Compared;
+    itemsPerDay: { prev: Comparison } | null;
+    upt: Compared;
+    uptVsBaseline: Comparison | null;
+    avgItemValue: { prev: Comparison };
+  };
   ownOnly: boolean;
 }
 

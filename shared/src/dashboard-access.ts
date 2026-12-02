@@ -14,7 +14,7 @@ export type DashboardPeriod = 'today' | 'week' | 'month' | 'custom';
 export type DashboardElement =
   | 'sales' // Total Sales, Bills Raised, Avg Bill Value (+ YoY)
   | 'profit' // Gross Profit & Margin (+ YoY), cost coverage
-  | 'basket' // UPT, Avg Item Value
+  | 'basket' // Articles Sold, Avg Articles per Day / per Bill, Avg Item Value
   | 'returns'
   | 'customers'
   | 'discount'
