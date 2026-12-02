@@ -113,7 +113,8 @@ describeDb('dashboard numbers', () => {
     expect(d.profit.coveragePct).toBe(59.2);
     expect(d.profit.coverageLevel).toBe('red');
     expect(d.returns).toMatchObject({ count: 1, value: 1450, topReasons: [{ code: 'size_issue', label: 'Size issue', count: 1 }] });
-    expect(d.basket.items).toBe(3);
+    // Three pieces billed, one came back the same day: two sold (KAN-21).
+    expect(d.basket.items).toBe(2);
     expect(d.paymentSplit.map((p: any) => p.mode)).toEqual(['cash', 'upi']);
     expect(d.inventorySold.valueAtCost).toBe(800);
     expect(d.staff.lines[0]).toMatchObject({ name: 'Nazia', bills: 2, items: 3 });
