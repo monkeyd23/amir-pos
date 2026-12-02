@@ -1,13 +1,7 @@
 import { Component, OnInit, OnDestroy, ViewChild, ElementRef, AfterViewInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import {
-  FloorGuidance,
-  RETURN_REASONS,
-  canSeeLandingCost,
-  formatIstDate,
-  returnWindowClosedMessage,
-} from '@clothing-erp/shared';
+import { RETURN_REASONS, formatIstDate, returnWindowClosedMessage } from '@clothing-erp/shared';
 import { RouterModule, Router, ActivatedRoute } from '@angular/router';
 import { Subject, debounceTime, distinctUntilChanged, forkJoin, takeUntil, switchMap, of } from 'rxjs';
 import { ApiService } from '../../core/services/api.service';
@@ -22,7 +16,6 @@ import { ScanSoundService } from '../../core/services/scan-sound.service';
 import { NoSpinDirective } from '../../shared/directives/no-spin.directive';
 import { OfflineService } from '../../core/services/offline.service';
 import { buildExchangeItems, ExchangePickerLine } from './exchange-items';
-import { LineGuidanceView, guidanceSummary, lineGuidance } from './line-guidance';
 
 /**
  * A single payment entry the cashier has added to a sale. One sale can have
@@ -63,8 +56,6 @@ interface ProductVariant {
   barcode?: string;
   /** §2.4 — set by /pos/lookup when the variant is clearance-flagged. */
   clearance?: boolean;
-  /** KAN-8: floor-price guidance, sent only to roles that may see landing cost. */
-  guidance?: FloorGuidance | null;
   // nested fields (from other endpoints)
   product?: {
     id: number;
@@ -132,9 +123,6 @@ interface CartItem {
   discretionaryPct?: number;
   /** §2.4 — clearance line: fixed price, all discounts locked, non-returnable. */
   isClearance?: boolean;
-  /** KAN-8: landing cost and floor price, for the owner's colours. Never held:
-   *  `buildCartSnapshot` strips it so a held bill carries no landing cost. */
-  guidance?: FloorGuidance | null;
   /** §ghost-inventory — sold while out of stock; the count is topped up on
    *  checkout. Flags the line so the cashier sees it was oversold. */
   oversold?: boolean;
@@ -1324,7 +1312,6 @@ export class PosTerminalComponent implements OnInit, OnDestroy, AfterViewInit {
         // §2.4 — clearance: price is fixed; lock from bill-level discount and
         // auto-mark non-returnable (mirrors the backend enforcement).
         isClearance: !!variant.clearance,
-        guidance: variant.clearance ? null : variant.guidance ?? null,
         excludeFromDiscount: variant.clearance ? true : undefined,
         discountLockTouched: variant.clearance ? true : undefined,
         nonReturnable: variant.clearance ? true : undefined,
@@ -1499,39 +1486,6 @@ export class PosTerminalComponent implements OnInit, OnDestroy, AfterViewInit {
       0,
       this.getLineGross(item) - this.getLineDiscountAmount(item)
     );
-  }
-
-  // ─── KAN-8: floor-price guidance (owner and manager only) ─────────
-  //
-  // Each guided line shows its floor and maximum discount, and its final unit
-  // price coloured green / amber / red against the floor and landing cost. It
-  // reads `getLineTotal`, so it moves live with every discount the cashier
-  // types. Guidance only: nothing here gates checkout.
-
-  /** Whether this login may see landing cost, and so the guidance. */
-  get showsGuidance(): boolean {
-    return canSeeLandingCost(this.currentUser?.role);
-  }
-
-  getLineGuidance(item: CartItem): LineGuidanceView | null {
-    if (!this.showsGuidance) return null;
-    return lineGuidance(item, this.getLineTotal(item));
-  }
-
-  /** Whole rupees like the rest of the bill. Rounded to nearest, as the price
-   *  beside it is, so floor − shown price is the gap shown (₹1,400 − ₹1,254 is
-   *  ₹146, not ₹147); never ₹0, since an amber or red line is short by something. */
-  formatShortfall(rupees: number): string {
-    return this.formatCurrency(Math.max(1, Math.round(rupees)));
-  }
-
-  /** The read-only line inside the Owner PIN prompt, or null when no line is guided. */
-  get guidanceSummaryText(): string | null {
-    const views = this.cart.map((item) => this.getLineGuidance(item));
-    if (!views.some((v) => v)) return null;
-    const { belowFloor, belowCost } = guidanceSummary(views);
-    const lines = (n: number) => `${n} line${n === 1 ? '' : 's'}`;
-    return `${lines(belowFloor)} below floor · ${lines(belowCost)} below cost`;
   }
 
   /**
@@ -2245,9 +2199,7 @@ export class PosTerminalComponent implements OnInit, OnDestroy, AfterViewInit {
    *  freeform JSON in HeldTransaction.cartData and restored on resume. */
   private buildCartSnapshot(): any {
     return {
-      // KAN-8: a held bill is visible to every login on the branch, so it
-      // must not carry landing cost; `refreshGuidance` puts it back on resume.
-      cart: this.cart.map(({ guidance, ...line }) => line),
+      cart: this.cart,
       customerId: this.customerId,
       selectedCustomer: this.selectedCustomer,
       defaultAgentId: this.defaultAgentId,
@@ -2319,30 +2271,11 @@ export class PosTerminalComponent implements OnInit, OnDestroy, AfterViewInit {
         this.tenders = [];
         this.showHeldPanel = false;
         this.refreshCartOffers();
-        this.refreshGuidance();
         this.loadHeld();
         this.notify.success('Bill resumed');
       },
       error: (err) => this.notify.error(err.error?.error || 'Failed to resume bill'),
     });
-  }
-
-  /** KAN-8: fetch the floor guidance again for lines that came back without
-   *  it (a resumed bill). The server decides whether this login gets any. */
-  private refreshGuidance(): void {
-    if (!this.showsGuidance || this.isOffline) return;
-    for (const item of this.cart) {
-      if (item.isClearance || item.guidance || !item.barcode) continue;
-      this.api
-        .get<ApiResponse<ProductVariant>>(`/pos/lookup/${encodeURIComponent(item.barcode)}`)
-        .pipe(takeUntil(this.destroy$))
-        .subscribe({
-          next: (res) => {
-            if (res.data?.variantId === item.variantId) item.guidance = res.data.guidance ?? null;
-          },
-          error: () => {},
-        });
-    }
   }
 
   deleteHeld(held: any, event: Event): void {

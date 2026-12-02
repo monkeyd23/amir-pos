@@ -107,7 +107,7 @@ export class PosController {
   async searchProducts(req: AuthRequest, res: Response, next: NextFunction) {
     try {
       const query = (req.query.q || req.query.query || '') as string;
-      const results = await posService.searchProducts(query, req.user!.branchId, req.user!.role);
+      const results = await posService.searchProducts(query, req.user!.branchId);
       res.json({ success: true, data: results });
     } catch (error) {
       next(error);
@@ -140,8 +140,7 @@ export class PosController {
     try {
       const variant = await posService.lookupBarcode(
         req.params.barcode,
-        req.user!.branchId,
-        req.user!.role
+        req.user!.branchId
       );
       res.json({ success: true, data: variant });
     } catch (error) {

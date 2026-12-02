@@ -256,34 +256,6 @@
       <p class="mt-2 text-[11px] text-on-surface-variant/70">Goods can be refunded or exchanged up to this many days after the date on the bill. 0 means same day only.</p>
     </div>
 
-    <!-- KAN-8: recovery markup behind the billing screen's floor price -->
-    <div class="bg-surface-container rounded-xl p-6 mt-4">
-      <div class="flex items-center gap-2 mb-4">
-        <span class="material-symbols-outlined text-primary">price_check</span>
-        <h3 class="text-base font-headline font-bold text-on-surface">Discount Guidance</h3>
-      </div>
-      <label class="block text-xs font-semibold font-body text-on-surface-variant mb-2">Recovery markup on landing cost (%)</label>
-      <div class="flex items-center gap-3">
-        <input
-          type="number" min="0" max="1000" step="0.5"
-          [(ngModel)]="recoveryMarkupPct"
-          [disabled]="!isOwner"
-          data-testid="recovery-markup-pct"
-          class="w-28 px-3 py-2 text-sm bg-surface-container-high/60 border border-outline-variant/20 rounded-lg outline-none focus:border-primary disabled:opacity-60 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-        />
-        @if (isOwner) {
-          <button
-            (click)="saveRecoveryMarkup()"
-            [disabled]="savingRecoveryMarkup"
-            class="px-4 py-2 text-sm font-semibold font-body bg-primary text-on-primary rounded-lg disabled:opacity-50 hover:bg-primary/90 transition-colors"
-          >
-            {{ savingRecoveryMarkup ? 'Saving…' : 'Save' }}
-          </button>
-        }
-      </div>
-      <p class="mt-2 text-[11px] text-on-surface-variant/70">On the billing screen each article shows a floor price: its landing cost plus this markup, rounded up to the next ₹5, the lowest price that still covers rent, staff and running costs. Lines are coloured green at or above the floor, amber below it and red below landing cost. Guidance only, it never blocks a sale.@if (!isOwner) { Only the owner can change it.}</p>
-    </div>
-
     <!-- §8.3 — EOD variance threshold -->
     <div class="bg-surface-container rounded-xl p-6 mt-4">
       <div class="flex items-center gap-2 mb-4">

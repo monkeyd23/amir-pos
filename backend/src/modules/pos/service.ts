@@ -14,7 +14,6 @@ import { gstRateForPrice } from '../../utils/tax';
 import { createProduct as createProductService } from '../products/service';
 import { slugify } from '../../utils/helpers';
 import { canExchangeLine, clearanceCashOutBlocked } from './exchange-policy';
-import { floorGuidanceFor, guidanceMarkupFor } from './discount-guidance';
 import {
   carriedCustomerId,
   findPriorExchange,
@@ -1757,7 +1756,7 @@ export class PosService {
     return created.id;
   }
 
-  async lookupBarcode(code: string, branchId: number, role?: string) {
+  async lookupBarcode(code: string, branchId: number) {
     const include = {
       product: {
         include: {
@@ -1811,10 +1810,9 @@ export class PosService {
     // them without having to remember to ask.
     // A failure on the storefront side must never stop a cashier scanning an
     // item, so this degrades to "no online interest" rather than throwing.
-    const [webHolds, paidClaims, markupPct] = await Promise.all([
+    const [webHolds, paidClaims] = await Promise.all([
       liveHoldsForVariant(variant.id, branchId).catch(() => []),
       paidUnfulfilledClaims(variant.id, branchId).catch(() => []),
-      guidanceMarkupFor(role),
     ]);
     const onHand = inventory?.quantity ?? 0;
     const claimedUnits = paidClaims.reduce((n, c) => n + c.quantity, 0);
@@ -1875,9 +1873,6 @@ export class PosService {
       clearance: isClearance,
       /** Null when the website has no interest in this stock. */
       onlineClaim,
-      /** KAN-8: floor-price guidance, null for anyone who may not see landing cost. */
-      guidance:
-        markupPct == null ? null : floorGuidanceFor(variant, { isClearance, markupPct }),
     };
   }
 
@@ -1932,7 +1927,7 @@ export class PosService {
     return sharedNonClearanceChargePrice(variant);
   }
 
-  async searchProducts(query: string, branchId: number, role?: string) {
+  async searchProducts(query: string, branchId: number) {
     const variants = await prisma.productVariant.findMany({
       where: {
         isActive: true,
@@ -1961,7 +1956,6 @@ export class PosService {
       where: { variantId: { in: variantIds }, branchId },
     });
     const stockMap = new Map(inventories.map((i) => [i.variantId, i.quantity]));
-    const markupPct = await guidanceMarkupFor(role);
 
     return variants.map((v) => {
       // §2.4 — clearance variants price at the fixed clearancePrice and the POS
@@ -1995,8 +1989,6 @@ export class PosService {
           isClearance ? Number(v.clearancePrice) : this.nonClearanceChargePrice(v)
         ),
         stock: stockMap.get(v.id) ?? 0,
-        guidance:
-          markupPct == null ? null : floorGuidanceFor(v, { isClearance, markupPct }),
       };
     });
   }

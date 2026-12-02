@@ -11,5 +11,4 @@ export * from './india-format';
 export * from './dashboard-access';
 export * from './dashboard-compare';
 export * from './return-window';
-export * from './discount-guidance';
 export * from './inventory-report';
