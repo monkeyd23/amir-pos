@@ -75,6 +75,8 @@ export class CommissionsComponent implements OnInit, OnDestroy {
   calculating = false;
   busy = false;
   open = new Set<string>();
+  /** One employee picked from the cards: the table and totals show only them. */
+  selected: number | null = null;
   commissionMode: 'item_level' | 'bill_level' = 'item_level';
 
   readonly inr = inr;
@@ -123,12 +125,47 @@ export class CommissionsComponent implements OnInit, OnDestroy {
     if (next > this.thisMonth) return;
     this.month = next;
     this.open.clear();
+    this.selected = null;
     this.load();
   }
 
   toggle(date: string): void {
     if (this.open.has(date)) this.open.delete(date);
     else this.open.add(date);
+  }
+
+  select(id: number | null): void {
+    this.selected = this.selected === id ? null : id;
+    this.open.clear();
+  }
+
+  /** Employee columns on screen: everyone, or the one picked. */
+  get columns(): Earner[] {
+    const all = this.data?.employees ?? [];
+    return this.selected == null ? all : all.filter((e) => e.id === this.selected);
+  }
+
+  /** Days on screen, narrowed to the picked employee's bills and amounts. */
+  get days(): Day[] {
+    const days = this.data?.days ?? [];
+    if (this.selected == null) return days;
+    const id = this.selected;
+    return days
+      .map((d) => {
+        const bills = d.bills.filter((b) => b.userId === id);
+        const sum = (status?: string) =>
+          Math.round(bills.filter((b) => !status || b.status === status).reduce((t, b) => t + b.amount, 0) * 100) / 100;
+        return { ...d, bills, total: sum(), pending: sum('pending'), paid: sum('paid') };
+      })
+      .filter((d) => d.bills.length > 0);
+  }
+
+  /** Month totals for what is on screen. */
+  get totals(): { total: number; pending: number; paid: number } {
+    if (!this.data) return { total: 0, pending: 0, paid: 0 };
+    if (this.selected == null) return this.data.totals;
+    const e = this.data.employees.find((x) => x.id === this.selected);
+    return e ? { total: e.total, pending: e.pending, paid: e.paid } : { total: 0, pending: 0, paid: 0 };
   }
 
   nameOf(userId: number): string {
@@ -179,11 +216,12 @@ export class CommissionsComponent implements OnInit, OnDestroy {
     this.payRange(`${this.month}-01`, lastDay(this.month), e.id);
   }
 
-  /** Mark every active employee's pending commission for one day as paid. */
+  /** Mark one day's pending commission as paid: everyone's, or the picked employee's. */
   payDay(day: Day): void {
     if (this.busy || day.pending <= 0) return;
-    if (!confirm(`Mark ${inr(day.pending)} commission for ${this.dayLabel(day.date)} as paid?`)) return;
-    this.payRange(day.date, day.date);
+    const who = this.selected != null ? ` for ${this.nameOf(this.selected)}` : '';
+    if (!confirm(`Mark ${inr(day.pending)} commission${who} on ${this.dayLabel(day.date)} as paid?`)) return;
+    this.payRange(day.date, day.date, this.selected ?? undefined);
   }
 
   private payRange(startDate: string, endDate: string, userId?: number): void {
