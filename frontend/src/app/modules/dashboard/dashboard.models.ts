@@ -46,7 +46,7 @@ export interface ProfitBlock {
 export interface BasketBlock {
   upt: number | null;
   avgItemValue: number | null;
-  /** Pieces billed in the period (gross, like Bills Raised). */
+  /** Pieces sold in the period, less pieces returned (on the day they come back). */
   items: number;
   /** KAN-21: pieces per trading day that billed; null for a one-day period. */
   itemsPerDay: number | null;

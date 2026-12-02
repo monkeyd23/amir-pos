@@ -39,6 +39,7 @@ export interface PeriodTotals {
   returnsValue: number;
   totalSales: number;
   bills: number;
+  /** Pieces sold less pieces returned on the trading day of the return. */
   items: number;
   /** Sales minus returns, over lines with a known cost. */
   costedSales: number;
@@ -96,6 +97,7 @@ export async function periodTotals(scope: Scope, range: DayRange): Promise<Perio
 
   const [retRow] = await prisma.$queryRaw<any[]>`
     SELECT
+      COALESCE(SUM(ri.quantity), 0) AS units,
       COALESCE(SUM(ri."unitPrice" * ri.quantity), 0) AS value,
       COALESCE(SUM(ri."unitPrice" * ri.quantity) FILTER (WHERE si."unitCost" IS NOT NULL), 0) AS costed,
       COALESCE(SUM(si."unitCost" * ri.quantity) FILTER (WHERE si."unitCost" IS NOT NULL), 0) AS cogs
@@ -116,7 +118,9 @@ export async function periodTotals(scope: Scope, range: DayRange): Promise<Perio
     returnsValue,
     totalSales: round2(grossSales - returnsValue),
     bills: Number(saleRow.bills),
-    items: Number(lineRow.items),
+    // KAN-21: a returned piece is back on the shelf, so it comes off the day it
+    // returns, like its value comes off Total Sales.
+    items: Number(lineRow.items) - Number(retRow.units),
     costedSales: round2(costedSales),
     costOfGoods: round2(costOfGoods),
     grossProfit: round2(costedSales - costOfGoods),
@@ -273,7 +277,17 @@ export async function uptBaseline(scope: Scope, beforeDay: string): Promise<numb
       ${ownSales(scope)}`;
   if (!row.first_day || new Date(row.first_day).getTime() > start.getTime()) return null;
   const bills = Number(row.bills);
-  return bills > 0 ? round2(Number(row.items) / bills) : null;
+  if (bills <= 0) return null;
+  // Net of pieces returned in the same window, like the UPT it is compared with.
+  const [ret] = await prisma.$queryRaw<any[]>`
+    SELECT COALESCE(SUM(ri.quantity), 0) AS units
+    FROM return_items ri
+    JOIN returns r ON r.id = ri."returnId"
+    WHERE r."branchId" = ${scope.branchId}
+      AND r."businessDate" >= ${start} AND r."businessDate" < ${before}
+      AND r.status = 'completed'
+      ${ownReturns(scope)}`;
+  return round2((Number(row.items) - Number(ret.units)) / bills);
 }
 
 /** The last trading day before `day` with any bill at this branch. */
