@@ -28,7 +28,12 @@ interface Payable {
   dueDate?: string | null;
   status: string;
   isSystem: boolean;
+  sourceRefType?: string | null;
+  sourceRefId?: number | null;
 }
+
+/** KAN-12: every new expense is asked this first. */
+export type ExpenseType = 'one_time' | 'recurring';
 
 interface ApiResponse<T> {
   success: boolean;
@@ -53,12 +58,15 @@ export class PayableFormComponent implements OnInit, OnDestroy {
   payableId: number | null = null;
   existing: Payable | null = null;
 
+  /** Null until the owner answers "one-time or recurring?" on a new expense. */
+  expenseType: ExpenseType | null = null;
+
   get isEdit(): boolean {
     return this.payableId !== null;
   }
 
   get branchName(): string {
-    return this.branchService.getCurrentBranch()?.name || 'active branch';
+    return this.branchService.getCurrentBranch()?.name || 'the active branch';
   }
 
   constructor(
@@ -80,7 +88,15 @@ export class PayableFormComponent implements OnInit, OnDestroy {
       categoryId: [null],
       dueDate: [this.istToday()],
       periodMonth: [this.istMonth()],
+      // Recurring only (KAN-12): the period it applies to and its due day.
+      startMonth: [this.istMonth()],
+      endMonth: [''],
+      dueDay: [null as number | null],
+      dueNextMonth: [false],
     });
+
+    const type = this.route.snapshot.queryParamMap.get('type');
+    if (type === 'one_time' || type === 'recurring') this.expenseType = type;
 
     this.loadCategories();
 
@@ -171,11 +187,12 @@ export class PayableFormComponent implements OnInit, OnDestroy {
     this.existing = p;
 
     if (p.isSystem) {
-      // Payroll/commission rows are corrected at their source screen (§6).
-      this.notify.warning('Salary and commission rows are managed in Payroll');
+      // Salary/commission rows are corrected at their source screen (§6).
+      this.notify.warning('Salaries are kept in Employees and commission in Commissions');
       this.router.navigate(['/expenses']);
       return;
     }
+    this.expenseType = 'one_time';
 
     this.form.patchValue({
       title: p.title,
@@ -188,8 +205,57 @@ export class PayableFormComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** This month's row of a recurring expense: editing it changes this bill only. */
+  get recurringSourceId(): number | null {
+    return this.existing?.sourceRefType === 'recurring_expense' ? this.existing.sourceRefId ?? null : null;
+  }
+
+  chooseType(type: ExpenseType): void {
+    this.expenseType = type;
+    if (type === 'recurring' && !this.form.value.dueDay) {
+      this.form.patchValue({ dueDay: Number(this.istToday().slice(8, 10)) });
+    }
+  }
+
+  private submitRecurring(): void {
+    const v = this.form.value;
+    if (v.endMonth && v.endMonth < v.startMonth) {
+      this.notify.error('The last month cannot be before the first month');
+      return;
+    }
+    const body = {
+      title: String(v.title).trim(),
+      description: String(v.description || '').trim() || null,
+      amount: Math.round(Number(v.amount) * 100) / 100,
+      categoryId: v.categoryId ? Number(v.categoryId) : null,
+      startMonth: v.startMonth,
+      endMonth: v.endMonth || null,
+      dueDay: v.dueDay ? Number(v.dueDay) : null,
+      dueNextMonth: !!v.dueNextMonth,
+    };
+    this.saving = true;
+    this.api
+      .post<ApiResponse<{ id: number }>>('/finance/recurring', body)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: () => {
+          this.saving = false;
+          this.notify.success('Recurring expense set up');
+          this.router.navigate(['/expenses/recurring']);
+        },
+        error: (err) => {
+          this.saving = false;
+          this.notify.error(err.error?.error || 'Failed to save the recurring expense');
+        },
+      });
+  }
+
   onSubmit(): void {
-    if (this.form.invalid || this.saving) return;
+    if (this.form.invalid || this.saving || !this.expenseType) return;
+    if (!this.isEdit && this.expenseType === 'recurring') {
+      this.submitRecurring();
+      return;
+    }
 
     const v = this.form.value;
     const branch = this.branchService.getCurrentBranch();

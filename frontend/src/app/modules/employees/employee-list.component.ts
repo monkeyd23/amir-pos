@@ -15,6 +15,11 @@ interface Employee {
   role: string;
   status: string;
   branch?: { id: number; name: string };
+  salaryType?: 'fixed_monthly' | 'daily_wage' | null;
+  monthlySalary?: string | number | null;
+  perDayRate?: string | number | null;
+  joiningDate?: string | null;
+  leavingDate?: string | null;
   createdAt: string;
 }
 
@@ -95,20 +100,49 @@ export class EmployeeListComponent implements OnInit, OnDestroy {
     this.loadEmployees();
   }
 
-  /** Enable a disabled employee / disable an active one. */
+  /** The employee whose "last working day" row is open, and the date in it. */
+  disablingId: number | null = null;
+  lastWorkingDay = '';
+  saving = false;
+
+  private today(): string {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  }
+
+  /** Disabling asks for the last working day first; enabling is one click. */
   toggleActive(emp: Employee, event: Event): void {
     event.stopPropagation();
-    const makeActive = emp.status !== 'active';
+    if (emp.status === 'active') {
+      this.disablingId = this.disablingId === emp.id ? null : emp.id;
+      this.lastWorkingDay = this.today();
+      return;
+    }
+    this.save(emp, { isActive: true }, 'enabled');
+  }
+
+  confirmDisable(emp: Employee): void {
+    if (!this.lastWorkingDay) return;
+    this.save(emp, { isActive: false, leavingDate: this.lastWorkingDay }, 'disabled');
+  }
+
+  private save(emp: Employee, body: Record<string, unknown>, verb: string): void {
+    if (this.saving) return;
+    this.saving = true;
     this.api
-      .put<ApiResponse<Employee>>(`/employees/${emp.id}`, { isActive: makeActive })
+      .put<ApiResponse<Employee>>(`/employees/${emp.id}`, body)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: () => {
+          this.saving = false;
+          this.disablingId = null;
           const name = [emp.firstName, emp.lastName].filter(Boolean).join(' ');
-          this.notify.success(`${name} ${makeActive ? 'enabled' : 'disabled'}`);
+          this.notify.success(`${name} ${verb}`);
           this.loadEmployees();
         },
-        error: (err) => this.notify.error(err.error?.error || 'Failed to update employee'),
+        error: (err) => {
+          this.saving = false;
+          this.notify.error(err.error?.error || 'Failed to update employee');
+        },
       });
   }
 
@@ -132,6 +166,16 @@ export class EmployeeListComponent implements OnInit, OnDestroy {
       default:
         return 'bg-surface-variant/30 text-on-surface-variant';
     }
+  }
+
+  /** A leaving date in the past reads "Left", one still to come "Leaves". */
+  hasLeft(emp: Employee): boolean {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    return !!emp.leavingDate && String(emp.leavingDate).slice(0, 10) < today;
+  }
+
+  formatCurrency(value: string | number | null | undefined): string {
+    return '₹' + Number(value ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
   }
 
   getStatusClasses(status: string): string {

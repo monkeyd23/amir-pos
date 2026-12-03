@@ -71,6 +71,11 @@ export const routes: Routes = [
           import('./modules/expenses/expenses.routes').then((m) => m.EXPENSES_ROUTES),
       },
       {
+        path: 'finance',
+        loadChildren: () =>
+          import('./modules/finance/finance.routes').then((m) => m.FINANCE_ROUTES),
+      },
+      {
         path: 'reports',
         loadChildren: () =>
           import('./modules/reports/reports.routes').then((m) => m.REPORTS_ROUTES),

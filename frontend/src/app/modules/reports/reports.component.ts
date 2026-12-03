@@ -87,7 +87,7 @@ export class ReportsComponent {
     {
       icon: 'badge',
       title: 'Employee Report',
-      description: 'Staff performance, attendance records, commission tracking, and payroll summaries.',
+      description: 'Staff performance and commission tracking.',
       gradient: 'from-pink-500/20 to-rose-500/20',
       iconBg: 'bg-gradient-to-br from-pink-500 to-rose-500',
       iconColor: 'text-white',

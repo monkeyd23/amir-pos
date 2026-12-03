@@ -89,7 +89,7 @@ const drillSchema = z.object({
   params: z.object({
     kind: z.enum([
       'sales', 'bills', 'discount', 'payments', 'profit', 'returns', 'customers',
-      'staff', 'product', 'held', 'eod', 'attendance', 'loyalty',
+      'staff', 'product', 'held', 'eod', 'loyalty',
     ]),
   }),
   query: z.object({

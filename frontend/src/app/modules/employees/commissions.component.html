@@ -1,351 +1,191 @@
-<!-- Loading State -->
 @if (loading) {
   <div class="flex items-center justify-center h-[60vh]">
-    <div class="flex flex-col items-center gap-4">
-      <div class="w-10 h-10 border-2 border-primary/30 border-t-primary rounded-full animate-spin"></div>
-      <p class="text-sm text-on-surface-variant">Loading commissions...</p>
-    </div>
+    <div class="w-10 h-10 border-2 border-primary/30 border-t-primary rounded-full animate-spin"></div>
   </div>
-}
-
-@if (!loading) {
-  <div class="space-y-8">
-
-    <!-- Page Header -->
-    <div class="flex items-center justify-between">
+} @else {
+  <div class="space-y-6">
+    <!-- Header -->
+    <div class="flex flex-wrap items-start justify-between gap-4">
       <div>
         <div class="flex items-center gap-3 mb-1">
           <a routerLink="/employees" class="text-on-surface-variant hover:text-on-surface transition-colors">
             <span class="material-symbols-outlined text-xl">arrow_back</span>
           </a>
           <h1 class="text-3xl font-headline font-bold text-on-surface">Commissions</h1>
-          <span class="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded-full bg-primary-container/20 text-primary">
-            <span class="material-symbols-outlined text-xs">{{ commissionMode === 'item_level' ? 'person' : 'receipt_long' }}</span>
-            {{ commissionMode === 'item_level' ? 'Item Level' : 'Bill Level' }}
+          <span class="inline-flex items-center px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded-full bg-primary-container/20 text-primary">
+            {{ commissionMode === 'item_level' ? 'Item level' : 'Bill level' }}
           </span>
         </div>
-        <p class="mt-1 text-sm text-on-surface-variant ml-9">Track sales commissions for your team.</p>
+        <p class="mt-1 text-sm text-on-surface-variant ml-9">Day by day, active employees only. Click a date to see its bills.</p>
       </div>
-      <div class="flex items-center gap-2"></div>
+      <button (click)="calculate()" [disabled]="calculating"
+        class="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold bg-surface-container-highest text-on-surface rounded-lg hover:bg-surface-container-high transition-colors disabled:opacity-50">
+        @if (calculating) {
+          <div class="w-4 h-4 border-2 border-on-surface/30 border-t-on-surface rounded-full animate-spin"></div>
+        } @else {
+          <span class="material-symbols-outlined text-lg">calculate</span>
+        }
+        Calculate {{ monthLabel(month) }}
+      </button>
     </div>
 
-    <!-- Calculate Commissions -->
-    <div class="bg-surface-container rounded-xl p-5">
-      <h3 class="text-xs font-headline font-bold text-on-surface tracking-wider uppercase mb-3">Calculate Commissions</h3>
-      <div class="flex items-end gap-3 flex-wrap">
-        <div class="flex flex-col gap-1.5">
-          <label class="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Start Date</label>
-          <input type="date" [(ngModel)]="calcStartDate"
-            class="bg-surface-container-high border border-outline-variant/20 focus:border-primary-container text-on-surface px-4 py-2.5 rounded-xl transition-all outline-none text-sm" />
-        </div>
-        <div class="flex flex-col gap-1.5">
-          <label class="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">End Date</label>
-          <input type="date" [(ngModel)]="calcEndDate"
-            class="bg-surface-container-high border border-outline-variant/20 focus:border-primary-container text-on-surface px-4 py-2.5 rounded-xl transition-all outline-none text-sm" />
-        </div>
-        <button
-          (click)="calculateCommissions()"
-          [disabled]="calculating || !calcStartDate || !calcEndDate"
-          class="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold font-body bg-gradient-cta text-white rounded-lg hover:shadow-glow-sm transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          @if (calculating) {
-            <div class="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></div>
-            Calculating...
-          } @else {
-            <span class="material-symbols-outlined text-lg">calculate</span>
-            Calculate
-          }
+    <!-- Month and totals -->
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-1 bg-surface-container rounded-xl p-1">
+        <button (click)="step(-1)" class="w-9 h-9 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface" title="Previous month">
+          <span class="material-symbols-outlined text-xl">chevron_left</span>
+        </button>
+        <span class="px-3 text-sm font-semibold text-on-surface min-w-[88px] text-center">{{ monthLabel(month) }}</span>
+        <button (click)="step(1)" [disabled]="month >= thisMonth" class="w-9 h-9 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface disabled:opacity-30 disabled:hover:bg-transparent" title="Next month">
+          <span class="material-symbols-outlined text-xl">chevron_right</span>
         </button>
       </div>
-      <p class="text-[10px] text-on-surface-variant/60 mt-2">
-        Scans completed sales in the date range and creates commission records for agents. Already-calculated sales are skipped.
-      </p>
+      @if (data) {
+        <div class="flex items-center gap-6 text-sm">
+          <span class="text-on-surface-variant">Earned <span class="ml-1 font-semibold text-on-surface tabular-nums">{{ inr(totals.total) }}</span></span>
+          <span class="text-on-surface-variant">Pending <span class="ml-1 font-semibold text-yellow-400 tabular-nums">{{ inr(totals.pending) }}</span></span>
+          <span class="text-on-surface-variant">Paid <span class="ml-1 font-semibold text-green-400 tabular-nums">{{ inr(totals.paid) }}</span></span>
+        </div>
+      }
     </div>
 
-    <!-- §9.2 — Commission statement: original → deductions → net -->
-    @if (statement.length > 0) {
-      <div class="bg-surface-container rounded-xl p-5" data-testid="commission-statement">
-        <h3 class="text-xs font-headline font-bold text-on-surface tracking-wider uppercase mb-3">Commission Statement</h3>
-        <table class="w-full text-sm">
+    @if (data && data.employees.length) {
+      <!-- Per employee: who is owed what this month; click to see only them -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+        @for (e of data.employees; track e.id) {
+          <div (click)="select(e.id)" class="cursor-pointer rounded-xl border p-4 transition-colors"
+            [class]="selected === e.id ? 'bg-primary-container/10 border-primary/40' : 'bg-surface-container border-outline-variant/10 hover:bg-surface-container-high/60'">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-sm font-semibold text-on-surface truncate">{{ e.name }}</p>
+              @if (selected === e.id) {
+                <span class="text-[10px] font-bold uppercase tracking-wider text-primary">Showing</span>
+              }
+            </div>
+            <div class="mt-2 grid grid-cols-3 gap-2 text-xs">
+              <div><p class="text-on-surface-variant">Earned</p><p class="tabular-nums text-on-surface font-semibold">{{ inr(e.total) }}</p></div>
+              <div><p class="text-on-surface-variant">Pending</p><p class="tabular-nums font-semibold" [class]="e.pending > 0 ? 'text-yellow-400' : 'text-on-surface-variant/60'">{{ inr(e.pending) }}</p></div>
+              <div><p class="text-on-surface-variant">Paid</p><p class="tabular-nums font-semibold" [class]="e.paid > 0 ? 'text-green-400' : 'text-on-surface-variant/60'">{{ inr(e.paid) }}</p></div>
+            </div>
+            @if (e.pending > 0) {
+              <button (click)="payEmployee(e); $event.stopPropagation()" [disabled]="busy"
+                class="mt-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-green-500/10 text-green-400 hover:bg-green-500/20 text-xs font-medium tabular-nums disabled:opacity-50">
+                <span class="material-symbols-outlined text-sm">done_all</span> Pay {{ inr(e.pending) }}
+              </button>
+            }
+          </div>
+        }
+      </div>
+      @if (selected != null) {
+        <p class="text-sm text-on-surface-variant -mt-2">
+          Showing {{ nameOf(selected) }} only.
+          <button (click)="select(null)" class="text-primary hover:underline">Show everyone</button>
+        </p>
+      }
+    }
+
+    @if (data) {
+      <div class="bg-surface-container rounded-xl border border-outline-variant/10 overflow-x-auto">
+        <table class="w-full text-left text-sm">
           <thead>
-            <tr class="text-left text-[10px] uppercase tracking-widest text-on-surface-variant">
-              <th class="pb-2">Employee</th>
-              <th class="pb-2 text-right">Original</th>
-              <th class="pb-2 text-right">Deductions</th>
-              <th class="pb-2 text-right">Net</th>
+            <tr class="bg-surface-container-low/50">
+              <th class="th-label !px-4">Date</th>
+              @for (e of columns; track e.id) {
+                <th class="th-label !px-4 text-right whitespace-nowrap">{{ e.name }}</th>
+              }
+              <th class="th-label !px-4 text-right">Day total</th>
+              <th class="th-label !px-4">Status</th>
             </tr>
           </thead>
-          <tbody>
-            @for (row of statement; track row.userId) {
-              <tr class="border-t border-outline-variant/10">
-                <td class="py-2 text-on-surface">{{ row.name }}</td>
-                <td class="py-2 text-right font-mono text-on-surface">{{ formatCurrency(row.original) }}</td>
-                <td class="py-2 text-right font-mono text-error">{{ row.deductions > 0 ? '−' + formatCurrency(row.deductions) : '—' }}</td>
-                <td class="py-2 text-right font-mono font-bold text-on-surface">{{ formatCurrency(row.net) }}</td>
+          <tbody class="divide-y divide-outline-variant/10">
+            @for (day of days; track day.date) {
+              <tr (click)="toggle(day.date)" class="cursor-pointer hover:bg-surface-container-high/40 transition-colors" [class.bg-surface-container-high]="open.has(day.date)">
+                <td class="px-4 py-3 whitespace-nowrap text-on-surface">
+                  <span class="material-symbols-outlined text-base align-middle text-on-surface-variant mr-1">{{ open.has(day.date) ? 'expand_more' : 'chevron_right' }}</span>
+                  {{ dayLabel(day.date) }}
+                </td>
+                @for (e of columns; track e.id) {
+                  <td class="px-4 py-3 text-right tabular-nums" [class]="day.byUser[e.id] ? 'text-on-surface' : 'text-on-surface-variant/40'">
+                    {{ day.byUser[e.id] ? inr(day.byUser[e.id]) : '---' }}
+                  </td>
+                }
+                <td class="px-4 py-3 text-right tabular-nums font-semibold text-on-surface">{{ inr(day.total) }}</td>
+                <td class="px-4 py-3">
+                  @switch (statusOf(day)) {
+                    @case ('paid') { <span class="status-pill bg-green-500/10 text-green-400">Paid</span> }
+                    @case ('part') { <span class="status-pill bg-yellow-500/10 text-yellow-400">Part paid</span> }
+                    @default { <span class="status-pill bg-yellow-500/10 text-yellow-400">Pending</span> }
+                  }
+                </td>
+              </tr>
+              @if (open.has(day.date)) {
+                <tr class="bg-surface-container-low/40">
+                  <td [attr.colspan]="columns.length + 3" class="px-4 pt-2 pb-4">
+                    <table class="w-full text-sm">
+                      <thead>
+                        <tr class="text-[10px] uppercase tracking-widest text-on-surface-variant">
+                          <th class="py-2 pl-7 text-left font-semibold">Bill</th>
+                          <th class="py-2 text-left font-semibold">Employee</th>
+                          <th class="py-2 text-right font-semibold">Bill amount</th>
+                          <th class="py-2 text-right font-semibold">Rate</th>
+                          <th class="py-2 text-right font-semibold">Commission</th>
+                          <th class="py-2 pr-1 text-right font-semibold">
+                            @if (day.pending > 0) {
+                              <button (click)="payDay(day); $event.stopPropagation()" [disabled]="busy"
+                                class="normal-case tracking-normal inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-green-500/10 text-green-400 hover:bg-green-500/20 text-xs font-medium disabled:opacity-50">
+                                <span class="material-symbols-outlined text-sm">done_all</span> Mark day paid
+                              </button>
+                            }
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-outline-variant/10">
+                        @for (b of day.bills; track b.id) {
+                          <tr>
+                            <td class="py-2 pl-7">
+                              <a [routerLink]="['/sales', b.saleId]" class="text-primary hover:underline">{{ b.saleNumber }}</a>
+                            </td>
+                            <td class="py-2 text-on-surface-variant whitespace-nowrap">{{ nameOf(b.userId) }}</td>
+                            <td class="py-2 text-right tabular-nums text-on-surface-variant">{{ inr(b.saleTotal) }}</td>
+                            <td class="py-2 text-right tabular-nums text-on-surface-variant">{{ b.rate }}%</td>
+                            <td class="py-2 text-right tabular-nums text-on-surface">{{ inr(b.amount) }}</td>
+                            <td class="py-2 pr-1 text-right">
+                              @if (b.status === 'pending') {
+                                <button (click)="payBill(b)" [disabled]="busy" class="text-xs text-green-400 hover:underline disabled:opacity-50">Mark paid</button>
+                              } @else {
+                                <span class="text-xs text-on-surface-variant capitalize">{{ b.status }}</span>
+                              }
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </td>
+                </tr>
+              }
+            }
+            @if (days.length === 0) {
+              <tr>
+                <td [attr.colspan]="columns.length + 3" class="px-8 py-16 text-center">
+                  <span class="material-symbols-outlined text-4xl text-on-surface-variant/30 mb-2 block">paid</span>
+                  <p class="text-sm text-on-surface-variant">No commission for {{ monthLabel(month) }} yet.</p>
+                  <p class="text-xs text-on-surface-variant/70 mt-1">Use Calculate to work it out from the month's bills.</p>
+                </td>
               </tr>
             }
           </tbody>
+          @if (days.length) {
+            <tfoot>
+              <tr class="border-t border-outline-variant/20">
+                <td class="px-4 py-4 font-semibold text-on-surface">{{ monthLabel(month) }}</td>
+                @for (e of columns; track e.id) {
+                  <td class="px-4 py-4 text-right tabular-nums font-semibold text-on-surface">{{ inr(e.total) }}</td>
+                }
+                <td class="px-4 py-4 text-right tabular-nums font-semibold text-primary">{{ inr(totals.total) }}</td>
+                <td class="px-4 py-4 text-xs text-yellow-400 tabular-nums whitespace-nowrap">{{ totals.pending > 0 ? inr(totals.pending) + ' pending' : '' }}</td>
+              </tr>
+            </tfoot>
+          }
         </table>
-      </div>
-    }
-
-    <!-- Bulk Pay -->
-    @if (pendingCommissions > 0) {
-      <div class="bg-surface-container rounded-xl p-5">
-        <h3 class="text-xs font-headline font-bold text-on-surface tracking-wider uppercase mb-3">Pay Commissions</h3>
-        <div class="flex items-end gap-3 flex-wrap">
-          <div class="flex flex-col gap-1.5">
-            <label class="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">From</label>
-            <input type="date" [(ngModel)]="payStartDate"
-              class="bg-surface-container-high border border-outline-variant/20 focus:border-primary-container text-on-surface px-4 py-2.5 rounded-xl transition-all outline-none text-sm" />
-          </div>
-          <div class="flex flex-col gap-1.5">
-            <label class="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">To</label>
-            <input type="date" [(ngModel)]="payEndDate"
-              class="bg-surface-container-high border border-outline-variant/20 focus:border-primary-container text-on-surface px-4 py-2.5 rounded-xl transition-all outline-none text-sm" />
-          </div>
-          <div class="flex flex-col gap-1.5">
-            <label class="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Employee (optional)</label>
-            <select [(ngModel)]="payEmployeeId"
-              class="bg-surface-container-high border border-outline-variant/20 focus:border-primary-container text-on-surface px-4 py-2.5 rounded-xl transition-all outline-none text-sm min-w-[160px]">
-              <option value="">All Employees</option>
-              @for (emp of employees; track emp.id) {
-                <option [value]="emp.id">{{ emp.firstName }} {{ emp.lastName }}</option>
-              }
-            </select>
-          </div>
-          <button
-            (click)="bulkPay()"
-            [disabled]="bulkPaying || !payStartDate || !payEndDate"
-            class="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold font-body bg-green-600 text-white rounded-lg hover:bg-green-700 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            @if (bulkPaying) {
-              <div class="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></div>
-              Paying...
-            } @else {
-              <span class="material-symbols-outlined text-lg">check_circle</span>
-              Mark Range as Paid
-            }
-          </button>
-        </div>
-        <p class="text-[10px] text-on-surface-variant/60 mt-2">
-          Marks all pending commissions in the date range as paid. Optionally filter by employee.
-        </p>
-      </div>
-    }
-
-    <!-- Filters -->
-    <div class="bg-surface-container rounded-xl p-6">
-      <div class="flex items-end gap-4 flex-wrap">
-        <!-- Status Filter -->
-        <div class="flex flex-col gap-1.5">
-          <label class="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Status</label>
-          <select
-            [(ngModel)]="filterStatus"
-            (change)="onFilterChange()"
-            class="bg-surface-container-high border border-outline-variant/20 focus:border-primary-container text-on-surface px-4 py-3 rounded-xl transition-all outline-none text-sm min-w-[140px]"
-          >
-            <option value="">All Statuses</option>
-            <option value="pending">Pending</option>
-            <option value="paid">Paid</option>
-            <option value="cancelled">Cancelled</option>
-          </select>
-        </div>
-
-        <!-- Employee Filter -->
-        <div class="flex flex-col gap-1.5">
-          <label class="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Employee</label>
-          <select
-            [(ngModel)]="filterEmployeeId"
-            (change)="onFilterChange()"
-            class="bg-surface-container-high border border-outline-variant/20 focus:border-primary-container text-on-surface px-4 py-3 rounded-xl transition-all outline-none text-sm min-w-[180px]"
-          >
-            <option value="">All Employees</option>
-            @for (emp of employees; track emp.id) {
-              <option [value]="emp.id">{{ emp.firstName }} {{ emp.lastName }}</option>
-            }
-          </select>
-        </div>
-
-        <!-- Start Date -->
-        <div class="flex flex-col gap-1.5">
-          <label class="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">From</label>
-          <input
-            type="date"
-            [(ngModel)]="filterStartDate"
-            (change)="onFilterChange()"
-            class="bg-surface-container-high border border-outline-variant/20 focus:border-primary-container text-on-surface px-4 py-3 rounded-xl transition-all outline-none text-sm"
-          />
-        </div>
-
-        <!-- End Date -->
-        <div class="flex flex-col gap-1.5">
-          <label class="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">To</label>
-          <input
-            type="date"
-            [(ngModel)]="filterEndDate"
-            (change)="onFilterChange()"
-            class="bg-surface-container-high border border-outline-variant/20 focus:border-primary-container text-on-surface px-4 py-3 rounded-xl transition-all outline-none text-sm"
-          />
-        </div>
-
-        <!-- Clear Filters -->
-        @if (hasActiveFilters) {
-          <button
-            (click)="clearFilters()"
-            class="px-4 py-3 rounded-xl text-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors flex items-center gap-1.5"
-          >
-            <span class="material-symbols-outlined text-base">close</span>
-            Clear
-          </button>
-        }
-      </div>
-    </div>
-
-    <!-- Summary KPIs -->
-    @if (records.length > 0) {
-      <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div class="bg-surface-container-high p-6 rounded-xl relative overflow-hidden">
-          <div class="absolute left-0 top-1/4 bottom-1/4 w-[2px] bg-primary-container"></div>
-          <p class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-1">Total Commissions</p>
-          <p class="text-2xl font-headline font-bold text-primary">{{ formatCurrency(totalCommissions) }}</p>
-        </div>
-        <div class="bg-surface-container-high p-6 rounded-xl relative overflow-hidden">
-          <div class="absolute left-0 top-1/4 bottom-1/4 w-[2px] bg-yellow-400"></div>
-          <p class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-1">Pending</p>
-          <p class="text-2xl font-headline font-bold text-yellow-400">{{ formatCurrency(pendingCommissions) }}</p>
-        </div>
-        <div class="bg-surface-container-high p-6 rounded-xl relative overflow-hidden">
-          <div class="absolute left-0 top-1/4 bottom-1/4 w-[2px] bg-green-400"></div>
-          <p class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-1">Paid</p>
-          <p class="text-2xl font-headline font-bold text-green-400">{{ formatCurrency(paidCommissions) }}</p>
-        </div>
-        <div class="bg-surface-container-high p-6 rounded-xl relative overflow-hidden">
-          <div class="absolute left-0 top-1/4 bottom-1/4 w-[2px] bg-tertiary"></div>
-          <p class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-1">Records</p>
-          <p class="text-2xl font-headline font-bold text-on-surface">{{ total }}</p>
-        </div>
-      </div>
-    }
-
-    <!-- Commissions Table -->
-    <div class="bg-surface-container rounded-xl overflow-hidden">
-      <table class="w-full text-left">
-        <thead>
-          <tr class="bg-surface-container-low/50">
-            <th class="th-label">Employee</th>
-            <th class="th-label">Sale</th>
-            <th class="th-label text-right">Sale Amount</th>
-            <th class="th-label text-center">Rate</th>
-            <th class="th-label text-right">Commission</th>
-            <th class="th-label">Date</th>
-            <th class="th-label">Status</th>
-            <th class="th-label text-center">Action</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-outline-variant/10">
-          @for (record of records; track record.id) {
-            <tr class="hover:bg-surface-container-high/40 transition-colors">
-              <td class="px-6 py-5">
-                <div class="flex items-center gap-3">
-                  <div class="w-9 h-9 rounded-full bg-primary-container/15 flex items-center justify-center shrink-0">
-                    <span class="text-xs font-bold text-primary">
-                      {{ (record.user?.firstName || '?')[0] }}{{ (record.user?.lastName || '?')[0] }}
-                    </span>
-                  </div>
-                  <div>
-                    <p class="text-sm font-medium text-on-surface">
-                      {{ record.user?.firstName }} {{ record.user?.lastName }}
-                    </p>
-                    <p class="text-[11px] text-on-surface-variant capitalize">{{ record.user?.role }}</p>
-                  </div>
-                </div>
-              </td>
-              <td class="px-6 py-5 text-sm text-primary font-medium">
-                {{ record.sale?.saleNumber || '---' }}
-              </td>
-              <td class="px-6 py-5 text-sm text-on-surface-variant text-right">
-                {{ getSaleTotal(record) !== null ? formatCurrency(getSaleTotal(record)!) : '---' }}
-              </td>
-              <td class="px-6 py-5 text-sm text-on-surface-variant text-center">
-                {{ record.rate ? record.rate + '%' : '---' }}
-              </td>
-              <td class="px-6 py-5 text-sm font-headline font-bold text-on-surface text-right">
-                {{ formatCurrency(record.amount) }}
-              </td>
-              <td class="px-6 py-5 text-sm text-on-surface-variant">
-                {{ formatDate(getSaleDate(record)) }}
-              </td>
-              <td class="px-6 py-5">
-                <span class="status-pill" [ngClass]="getStatusClasses(record.status)">
-                  {{ formatStatus(record.status) }}
-                </span>
-              </td>
-              <td class="px-6 py-5 text-center">
-                @if (record.status.toLowerCase() === 'pending') {
-                  <button
-                    (click)="markAsPaid(record)"
-                    [disabled]="payingId === record.id"
-                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-500/10 text-green-400 hover:bg-green-500/20 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    @if (payingId === record.id) {
-                      <div class="w-3 h-3 border border-green-400/30 border-t-green-400 rounded-full animate-spin"></div>
-                      Paying...
-                    } @else {
-                      <span class="material-symbols-outlined text-sm">check_circle</span>
-                      Mark Paid
-                    }
-                  </button>
-                } @else {
-                  <span class="text-xs text-on-surface-variant/40">---</span>
-                }
-              </td>
-            </tr>
-          }
-
-          @if (records.length === 0) {
-            <tr>
-              <td colspan="8" class="px-8 py-16 text-center">
-                <span class="material-symbols-outlined text-4xl text-on-surface-variant/30 mb-2 block">paid</span>
-                <p class="text-sm text-on-surface-variant">No commission records found</p>
-                @if (hasActiveFilters) {
-                  <button
-                    (click)="clearFilters()"
-                    class="mt-3 text-xs text-primary hover:text-primary-container transition-colors"
-                  >
-                    Clear filters
-                  </button>
-                }
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-
-    <!-- Pagination -->
-    @if (totalPages > 1) {
-      <div class="flex items-center justify-between">
-        <p class="text-sm text-on-surface-variant">
-          Showing {{ (page - 1) * limit + 1 }}–{{ page * limit > total ? total : page * limit }} of {{ total }}
-        </p>
-        <div class="flex items-center gap-2">
-          <button
-            (click)="prevPage()"
-            [disabled]="page <= 1"
-            class="px-3 py-2 rounded-lg bg-surface-container border border-outline-variant/20 text-sm text-on-surface-variant hover:bg-surface-container-high disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-          >
-            <span class="material-symbols-outlined text-lg">chevron_left</span>
-          </button>
-          <span class="px-3 py-2 text-sm text-on-surface font-medium">{{ page }} / {{ totalPages }}</span>
-          <button
-            (click)="nextPage()"
-            [disabled]="page >= totalPages"
-            class="px-3 py-2 rounded-lg bg-surface-container border border-outline-variant/20 text-sm text-on-surface-variant hover:bg-surface-container-high disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-          >
-            <span class="material-symbols-outlined text-lg">chevron_right</span>
-          </button>
-        </div>
       </div>
     }
   </div>

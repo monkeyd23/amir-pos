@@ -3,90 +3,14 @@ import prisma from '../../config/database';
 import { AppError } from '../../middleware/errorHandler';
 import { getPagination, buildPaginationMeta, fullName } from '../../utils/helpers';
 import { getSetting } from '../settings/service';
-import {
-  Ym,
-  Ymd,
-  dateOnly,
-  dayOfWeek,
-  istToday,
-  isMonth,
-  monthBounds,
-  monthLabel,
-  monthOf,
-  toIstMonth,
-  ymdOf,
-} from '../../utils/ist';
-import {
-  AttendanceMark,
-  AttendanceStatusValue,
-  EmployeePayrollConfig,
-  SalaryTypeValue,
-  computeMonth,
-  isPayrollConfigured,
-  num,
-  round2,
-  weeklyOffMismatch,
-} from './payroll';
-import {
-  pushCommissionPayable,
-  pushSalaryPayable,
-  settleSalaryPayable,
-  voidSalaryPayable,
-} from '../payables/autopush';
+import { Ym, dateOnly, istThisMonth, istToday, monthBounds, monthOf, toIstMonth, toIstYmd, ymdOf } from '../../utils/ist';
 
-// ─── §6 auto-push seams ──────────────────────────────
-// Payroll raises a Payable when a month is finalised, settles it when the month
-// is paid (D6 — two steps), and voids it when the month is reopened. The
-// implementations live in the payables module (`payables/autopush.ts`) so the
-// payment maths has exactly one home; these are the seams payroll calls. Every
-// one runs INSIDE the same $transaction as the SalaryPeriod write, so the
-// payable and the period can never disagree.
-
-/** The shape handed to {@link onSalaryPaid} — a payment intent, not a row. */
-export interface SalaryPaymentIntent {
-  amount: number;
-  method: 'cash' | 'upi' | 'card' | 'bank' | 'cheque';
-  paidAt: Date;
-  reference?: string | null;
-  notes?: string | null;
-  createdBy: number;
-}
-
-/** Raise the pending "Salary – <Name> – <Month>" payable, and link it back. */
-export async function onSalaryFinalised(tx: any, salaryPeriod: any, createdBy: number) {
-  return pushSalaryPayable(tx, salaryPeriod, createdBy);
-}
-
-/** Settle that payable with a PayablePayment (idempotent). */
-export async function onSalaryPaid(
-  tx: any,
-  salaryPeriod: any,
-  payment: SalaryPaymentIntent
-) {
-  return settleSalaryPayable(tx, salaryPeriod, payment);
-}
-
-/** Retire the accrual when a finalised month is reopened; 409 once paid. */
-export async function onSalaryReopened(tx: any, salaryPeriod: any) {
-  return voidSalaryPayable(tx, salaryPeriod);
-}
-
-/** Columns every payroll/attendance read needs off the employee. */
-const PAYROLL_USER_SELECT = {
-  id: true,
-  firstName: true,
-  lastName: true,
-  email: true,
-  phone: true,
-  role: true,
-  isActive: true,
-  branchId: true,
-  joiningDate: true,
-  salaryType: true,
-  monthlySalary: true,
-  perDayRate: true,
-  weeklyOffDay: true,
-} as const;
+const IST_OFFSET_MS = 5.5 * 3600_000;
+import { recordAudit } from '../../services/audit';
+import { SalaryTypeValue } from '@clothing-erp/shared';
+import { num, round2 } from './money';
+import { pushCommissionPayable } from '../payables/autopush';
+import { resyncEmployeeSalary, reviseSalary } from './salary';
 
 /**
  * D3 — ONE payable per (employee, month), regardless of how the date range was
@@ -108,6 +32,31 @@ function groupIntoMonthBatches(
     batches.set(key, batch);
   }
   return batches;
+}
+
+const EMPLOYEE_SELECT = {
+  id: true,
+  firstName: true,
+  lastName: true,
+  email: true,
+  phone: true,
+  role: true,
+  commissionRate: true,
+  commissionThreshold: true,
+  joiningDate: true,
+  leavingDate: true,
+  salaryType: true,
+  monthlySalary: true,
+  perDayRate: true,
+  isActive: true,
+  branch: { select: { id: true, name: true } },
+  createdAt: true,
+} as const;
+
+function checkDates(joining?: string | null, leaving?: string | null) {
+  if (joining && leaving && leaving < joining) {
+    throw new AppError('The leaving date cannot be before the joining date', 400);
+  }
 }
 
 export class EmployeeService {
@@ -160,7 +109,7 @@ export class EmployeeService {
           salaryType: true,
           monthlySalary: true,
           perDayRate: true,
-          weeklyOffDay: true,
+          leavingDate: true,
           createdAt: true,
         },
       }),
@@ -178,7 +127,7 @@ export class EmployeeService {
         delete row.monthlySalary;
         delete row.perDayRate;
         delete row.joiningDate;
-        delete row.weeklyOffDay;
+        delete row.leavingDate;
       }
       return row;
     });
@@ -186,71 +135,71 @@ export class EmployeeService {
     return { data, meta: buildPaginationMeta(page, limit, total) };
   }
 
-  async create(body: {
-    firstName: string;
-    lastName?: string | null;
-    email?: string | null;
-    phone?: string | null;
-    role: string;
-    branchId?: number;
-    commissionRate?: number;
-    commissionThreshold?: number;
-    password: string;
-    // ─── Payroll config (§3.1) ───
-    joiningDate?: string | null;
-    salaryType?: SalaryTypeValue | null;
-    monthlySalary?: number | null;
-    perDayRate?: number | null;
-    weeklyOffDay?: number | null;
-  }) {
+  async create(
+    body: {
+      firstName: string;
+      lastName?: string | null;
+      email?: string | null;
+      phone?: string | null;
+      role: string;
+      branchId?: number;
+      commissionRate?: number;
+      commissionThreshold?: number;
+      password: string;
+      // ─── Salary (KAN-12) ───
+      joiningDate?: string | null;
+      leavingDate?: string | null;
+      salaryType?: SalaryTypeValue | null;
+      monthlySalary?: number | null;
+      perDayRate?: number | null;
+      salaryEffectiveMonth?: Ym | null;
+    },
+    actor: { userId: number; branchId?: number } = { userId: 0 }
+  ) {
     // Email is optional; only enforce uniqueness when one is provided.
     if (body.email) {
       const existing = await prisma.user.findUnique({ where: { email: body.email } });
       if (existing) throw new AppError('Email already in use', 400);
     }
+    checkDates(body.joiningDate, body.leavingDate);
 
     // Password is set by whoever creates the account (no shared default).
     const passwordHash = await bcrypt.hash(body.password, 12);
 
-    const user = await prisma.user.create({
-      data: {
-        firstName: body.firstName,
-        lastName: body.lastName ?? null,
-        email: body.email ?? null,
-        phone: body.phone || null,
-        role: body.role as any,
-        branchId: body.branchId || 1,
-        passwordHash,
-        commissionRate: body.commissionRate ?? 0,
-        commissionThreshold: body.commissionThreshold ?? 0,
-        // joiningDate is a @db.Date — store UTC midnight of the IST day.
-        joiningDate: body.joiningDate ? dateOnly(body.joiningDate) : null,
-        salaryType: (body.salaryType ?? null) as any,
-        monthlySalary: body.monthlySalary ?? null,
-        perDayRate: body.perDayRate ?? null,
-        weeklyOffDay: body.weeklyOffDay ?? null,
-      },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        email: true,
-        phone: true,
-        role: true,
-        commissionRate: true,
-        commissionThreshold: true,
-        joiningDate: true,
-        salaryType: true,
-        monthlySalary: true,
-        perDayRate: true,
-        weeklyOffDay: true,
-        isActive: true,
-        branch: { select: { id: true, name: true } },
-        createdAt: true,
-      },
+    const id = await prisma.$transaction(async (tx: any) => {
+      const user = await tx.user.create({
+        data: {
+          firstName: body.firstName,
+          lastName: body.lastName ?? null,
+          email: body.email ?? null,
+          phone: body.phone || null,
+          role: body.role as any,
+          branchId: body.branchId || 1,
+          passwordHash,
+          commissionRate: body.commissionRate ?? 0,
+          commissionThreshold: body.commissionThreshold ?? 0,
+          // joiningDate is a @db.Date — store UTC midnight of the IST day.
+          joiningDate: body.joiningDate ? dateOnly(body.joiningDate) : null,
+          leavingDate: body.leavingDate ? dateOnly(body.leavingDate) : null,
+        },
+        select: { id: true },
+      });
+      if (body.salaryType) {
+        // The first salary may start in the joining month, even a past one.
+        await reviseSalary(
+          tx,
+          user.id,
+          { salaryType: body.salaryType, monthlySalary: body.monthlySalary, perDayRate: body.perDayRate },
+          body.salaryEffectiveMonth,
+          actor,
+          body.joiningDate ? monthOf(body.joiningDate) : istThisMonth()
+        );
+        await resyncEmployeeSalary(tx, user.id, actor.userId || user.id);
+      }
+      return user.id;
     });
 
-    return user;
+    return prisma.user.findUnique({ where: { id }, select: EMPLOYEE_SELECT });
   }
 
   async update(
@@ -267,11 +216,13 @@ export class EmployeeService {
       isActive?: boolean;
       password?: string | null;
       joiningDate?: string | null;
+      leavingDate?: string | null;
       salaryType?: SalaryTypeValue | null;
       monthlySalary?: number | null;
       perDayRate?: number | null;
-      weeklyOffDay?: number | null;
-    }
+      salaryEffectiveMonth?: Ym | null;
+    },
+    actor: { userId: number; branchId?: number } = { userId: 0 }
   ) {
     const user = await prisma.user.findUnique({ where: { id } });
     if (!user) throw new AppError('Employee not found', 404);
@@ -280,6 +231,22 @@ export class EmployeeService {
       const existing = await prisma.user.findUnique({ where: { email: body.email } });
       if (existing) throw new AppError('Email already in use', 400);
     }
+
+    const joining = body.joiningDate !== undefined ? body.joiningDate : user.joiningDate ? ymdOf(user.joiningDate) : null;
+    let leaving = body.leavingDate !== undefined ? body.leavingDate : user.leavingDate ? ymdOf(user.leavingDate) : null;
+
+    // Switching someone off always stamps their last working day (today
+    // unless one is given): salary counts up to it and never after, and the
+    // Inactive list shows when they left. Switching them back on clears it.
+    const disabling = body.isActive === false && user.isActive;
+    const enabling = body.isActive === true && !user.isActive;
+    if (disabling && !leaving) leaving = istToday();
+    if (enabling && body.leavingDate === undefined) leaving = null;
+    const staysInactive = body.isActive === false || (body.isActive === undefined && !user.isActive);
+    if (staysInactive && !leaving && user.leavingDate) {
+      throw new AppError('An inactive employee keeps their last working day; change it rather than clearing it', 400);
+    }
+    checkDates(joining, leaving);
 
     const data: any = {};
     if (body.firstName !== undefined) data.firstName = body.firstName;
@@ -291,770 +258,44 @@ export class EmployeeService {
     if (body.commissionRate !== undefined) data.commissionRate = body.commissionRate;
     if (body.commissionThreshold !== undefined) data.commissionThreshold = body.commissionThreshold;
     if (body.isActive !== undefined) data.isActive = body.isActive;
-    // ─── Payroll config. A later pay rise never rewrites a settled month:
-    // finalised/paid SalaryPeriods carry their own snapshot (D10). ───
     if (body.joiningDate !== undefined) {
       data.joiningDate = body.joiningDate ? dateOnly(body.joiningDate) : null;
     }
-    if (body.salaryType !== undefined) data.salaryType = body.salaryType;
-    if (body.monthlySalary !== undefined) data.monthlySalary = body.monthlySalary;
-    if (body.perDayRate !== undefined) data.perDayRate = body.perDayRate;
-    if (body.weeklyOffDay !== undefined) data.weeklyOffDay = body.weeklyOffDay;
+    if (body.leavingDate !== undefined || disabling || enabling) {
+      data.leavingDate = leaving ? dateOnly(leaving) : null;
+    }
     // Only reset the password when a new one is supplied (blank = keep current).
     if (body.password) data.passwordHash = await bcrypt.hash(body.password, 12);
 
-    return prisma.user.update({
-      where: { id },
-      data,
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        email: true,
-        phone: true,
-        role: true,
-        commissionRate: true,
-        commissionThreshold: true,
-        joiningDate: true,
-        salaryType: true,
-        monthlySalary: true,
-        perDayRate: true,
-        weeklyOffDay: true,
-        isActive: true,
-        branch: { select: { id: true, name: true } },
-        createdAt: true,
-      },
-    });
-  }
-
-  // ─── Attendance (status-based, spec §3.2) ───────────
-  //
-  // Clock-in / clock-out is GONE. A day is now a single status the owner or
-  // manager marks — present / absent / half_day / late / paid_weekly_off —
-  // optionally carrying a manual deduction. The old clockIn/clockOut/hoursWorked
-  // columns survive only as nullable legacy data.
-
-  private async requireEmployee(userId: number) {
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: PAYROLL_USER_SELECT,
-    });
-    if (!user) throw new AppError('Employee not found', 404);
-    return user;
-  }
-
-  private employeeConfig(user: {
-    salaryType: any;
-    monthlySalary: any;
-    perDayRate: any;
-    joiningDate: Date | null;
-    weeklyOffDay: number | null;
-  }): EmployeePayrollConfig {
-    return {
-      salaryType: (user.salaryType ?? null) as SalaryTypeValue | null,
-      monthlySalary: user.monthlySalary as any,
-      perDayRate: user.perDayRate as any,
-      joiningDate: user.joiningDate ? ymdOf(user.joiningDate) : null,
-      weeklyOffDay: user.weeklyOffDay ?? null,
-    };
-  }
-
-  /**
-   * A finalised or paid month is frozen — its rates and counts are already
-   * snapshotted onto the SalaryPeriod (D10), so letting attendance move would
-   * make the payslip lie. Reopen the month first.
-   */
-  private async assertMonthEditable(userId: number, month: Ym) {
-    const period = await prisma.salaryPeriod.findUnique({
-      where: { userId_month: { userId, month } },
-      select: { status: true },
-    });
-    if (period && period.status !== 'open') {
-      throw new AppError(
-        `Salary for ${monthLabel(month)} is ${period.status} — reopen the month before changing attendance`,
-        409
-      );
-    }
-  }
-
-  /** D9 — nothing before the joining date is markable. */
-  private assertOnOrAfterJoining(
-    user: { firstName: string; lastName: string | null; joiningDate: Date | null },
-    date: Ymd
-  ) {
-    if (!user.joiningDate) return;
-    const joining = ymdOf(user.joiningDate);
-    if (date < joining) {
-      throw new AppError(
-        `${fullName(user)} joined on ${joining} — ${date} is before their joining date`,
-        400
-      );
-    }
-  }
-
-  /**
-   * Upsert one employee-day. Keyed on the existing @@unique([userId, date]),
-   * so re-marking a day overwrites it rather than piling up rows.
-   */
-  async upsertAttendance(
-    body: {
-      userId: number;
-      date: Ymd;
-      status: AttendanceStatusValue;
-      manualDeduction?: number | null;
-      note?: string | null;
-    },
-    actor: { userId: number; branchId: number }
-  ) {
-    const user = await this.requireEmployee(body.userId);
-    this.assertOnOrAfterJoining(user, body.date);
-    await this.assertMonthEditable(body.userId, monthOf(body.date));
-
-    const warnings: string[] = [];
-    // Shops swap the weekly off around; allowed, but say so out loud.
-    if (weeklyOffMismatch(body.date, body.status, user.weeklyOffDay)) {
-      warnings.push(
-        `${body.date} is not ${fullName(user)}'s usual weekly off — marked as a paid weekly off anyway`
-      );
-    }
-
-    const values = {
-      status: body.status as any,
-      manualDeduction: body.manualDeduction ?? 0,
-      note: body.note ?? null,
-      markedBy: actor.userId,
-    };
-
-    const attendance = await prisma.attendance.upsert({
-      where: { userId_date: { userId: body.userId, date: dateOnly(body.date) } },
-      create: {
-        userId: body.userId,
-        branchId: user.branchId ?? actor.branchId,
-        date: dateOnly(body.date),
-        ...values,
-      },
-      update: values,
-      include: {
-        user: { select: { id: true, firstName: true, lastName: true } },
-        branch: { select: { id: true, name: true } },
-      },
-    });
-
-    return { attendance, warnings };
-  }
-
-  /**
-   * One day, many employees — the attendance grid's "mark the whole shop" save.
-   * Every entry is validated BEFORE anything is written, so a bad row can't
-   * leave the day half-marked.
-   */
-  async bulkUpsertAttendance(
-    body: {
-      date: Ymd;
-      entries: Array<{
-        userId: number;
-        status: AttendanceStatusValue;
-        manualDeduction?: number | null;
-        note?: string | null;
-      }>;
-    },
-    actor: { userId: number; branchId: number }
-  ) {
-    const month = monthOf(body.date);
-    const userIds = [...new Set(body.entries.map((e) => e.userId))];
-
-    const users =
-      (await prisma.user.findMany({
-        where: { id: { in: userIds } },
-        select: PAYROLL_USER_SELECT,
-      })) ?? [];
-    const userMap = new Map(users.map((u: any) => [u.id, u]));
-
-    const missing = userIds.filter((id) => !userMap.has(id));
-    if (missing.length) {
-      throw new AppError(`Employee not found: ${missing.join(', ')}`, 404);
-    }
-
-    const frozen =
-      (await prisma.salaryPeriod.findMany({
-        where: { month, userId: { in: userIds }, status: { not: 'open' } },
-        select: { userId: true, status: true },
-      })) ?? [];
-    if (frozen.length) {
-      const names = frozen
-        .map((p: any) => fullName(userMap.get(p.userId) ?? { firstName: `#${p.userId}` }))
-        .join(', ');
-      throw new AppError(
-        `Salary for ${monthLabel(month)} is already closed for ${names} — reopen the month first`,
-        409
-      );
-    }
-
-    const warnings: string[] = [];
-    for (const entry of body.entries) {
-      const user = userMap.get(entry.userId)!;
-      this.assertOnOrAfterJoining(user, body.date);
-      if (weeklyOffMismatch(body.date, entry.status, user.weeklyOffDay)) {
-        warnings.push(
-          `${body.date} is not ${fullName(user)}'s usual weekly off — marked as a paid weekly off anyway`
+    await prisma.$transaction(async (tx: any) => {
+      await tx.user.update({ where: { id }, data });
+      if (disabling || enabling) {
+        await recordAudit(tx, {
+          action: disabling ? 'employee.disabled' : 'employee.enabled',
+          entityType: 'user',
+          entityId: id,
+          userId: actor.userId || null,
+          branchId: user.branchId,
+          data: disabling ? { lastWorkingDay: leaving } : {},
+        });
+      }
+      // A salary is never edited in place: a change is a revision from a
+      // month on, so earlier months keep what they were (KAN-12).
+      if (body.salaryType) {
+        await reviseSalary(
+          tx,
+          id,
+          { salaryType: body.salaryType, monthlySalary: body.monthlySalary, perDayRate: body.perDayRate },
+          body.salaryEffectiveMonth,
+          actor,
+          joining ? monthOf(joining) : istThisMonth()
         );
       }
-    }
-
-    const date = dateOnly(body.date);
-    const saved = await prisma.$transaction(async (tx: any) => {
-      const out: any[] = [];
-      for (const entry of body.entries) {
-        const user = userMap.get(entry.userId)!;
-        const values = {
-          status: entry.status as any,
-          manualDeduction: entry.manualDeduction ?? 0,
-          note: entry.note ?? null,
-          markedBy: actor.userId,
-        };
-        out.push(
-          await tx.attendance.upsert({
-            where: { userId_date: { userId: entry.userId, date } },
-            create: {
-              userId: entry.userId,
-              branchId: user.branchId ?? actor.branchId,
-              date,
-              ...values,
-            },
-            update: values,
-          })
-        );
-      }
-      return out;
+      // Dates, status and salary all move the salary payables.
+      await resyncEmployeeSalary(tx, id, actor.userId || id);
     });
 
-    return { date: body.date, marked: body.entries.length, attendance: saved, warnings };
-  }
-
-  async listAttendance(query: {
-    page?: string;
-    limit?: string;
-    userId?: string;
-    branchId?: string;
-    month?: string;
-    status?: string;
-    startDate?: string;
-    endDate?: string;
-  }) {
-    const { page, limit, skip } = getPagination(query);
-    const where: any = {};
-
-    if (query.userId) where.userId = parseInt(query.userId);
-    if (query.branchId) where.branchId = parseInt(query.branchId);
-    if (query.status) where.status = query.status;
-
-    // `month` is the primary filter now (the grid is a month at a time);
-    // startDate/endDate stay for ad-hoc ranges.
-    if (query.month && isMonth(query.month)) {
-      const { start, end } = monthBounds(query.month);
-      where.date = { gte: start, lt: end };
-    } else if (query.startDate || query.endDate) {
-      where.date = {};
-      if (query.startDate) where.date.gte = dateOnly(query.startDate);
-      // Inclusive of the end day: @db.Date values are exactly UTC midnight.
-      if (query.endDate) where.date.lte = dateOnly(query.endDate);
-    }
-
-    const [records, total] = await Promise.all([
-      prisma.attendance.findMany({
-        where,
-        skip,
-        take: limit,
-        orderBy: [{ date: 'desc' }, { userId: 'asc' }],
-        include: {
-          user: { select: { id: true, firstName: true, lastName: true } },
-          branch: { select: { id: true, name: true } },
-          marker: { select: { id: true, firstName: true, lastName: true } },
-        },
-      }),
-      prisma.attendance.count({ where }),
-    ]);
-
-    return { data: records, meta: buildPaginationMeta(page, limit, total) };
-  }
-
-  /**
-   * Per-employee status counts for a month — replaces the old hours-worked
-   * roll-up. `unmarkedDays` is NOT computed here (it needs each employee's
-   * joining date and the elapsed-days rule); use GET /payroll for that.
-   */
-  async getAttendanceSummary(query: { month: string; branchId?: string }) {
-    const { start, end } = monthBounds(query.month as Ym);
-
-    const where: any = { date: { gte: start, lt: end } };
-    if (query.branchId) where.branchId = parseInt(query.branchId);
-
-    const grouped =
-      (await prisma.attendance.groupBy({
-        by: ['userId', 'status'],
-        where,
-        _count: { id: true },
-        _sum: { manualDeduction: true },
-      })) ?? [];
-
-    const userIds = [...new Set(grouped.map((g: any) => g.userId))];
-    const users =
-      (await prisma.user.findMany({
-        where: { id: { in: userIds } },
-        select: PAYROLL_USER_SELECT,
-      })) ?? [];
-    const userMap = new Map(users.map((u: any) => [u.id, u]));
-
-    const rows = new Map<number, any>();
-    for (const g of grouped as any[]) {
-      let row = rows.get(g.userId);
-      if (!row) {
-        const u = userMap.get(g.userId);
-        row = {
-          userId: g.userId,
-          user: u ? { id: u.id, firstName: u.firstName, lastName: u.lastName } : undefined,
-          name: u ? fullName(u) : '',
-          presentDays: 0,
-          absentDays: 0,
-          halfDays: 0,
-          lateDays: 0,
-          paidOffDays: 0,
-          daysMarked: 0,
-          manualDeductionTotal: 0,
-        };
-        rows.set(g.userId, row);
-      }
-      const count = g._count?.id ?? 0;
-      row.daysMarked += count;
-      row.manualDeductionTotal += num(g._sum?.manualDeduction);
-      switch (g.status) {
-        case 'present':
-          row.presentDays += count;
-          break;
-        case 'absent':
-          row.absentDays += count;
-          break;
-        case 'half_day':
-          row.halfDays += count;
-          break;
-        case 'late':
-          row.lateDays += count;
-          break;
-        case 'paid_weekly_off':
-          row.paidOffDays += count;
-          break;
-      }
-    }
-
-    const summary = [...rows.values()].map((r) => ({
-      ...r,
-      manualDeductionTotal: Math.round(r.manualDeductionTotal * 100) / 100,
-    }));
-
-    return { month: query.month, summary };
-  }
-
-  // ─── Payroll (spec §3.3 / §3.4) ─────────────────────
-
-  /** Read a month's attendance for one employee and price it. */
-  private async computeEmployeeMonth(user: any, month: Ym, today?: Ymd) {
-    const { start, end } = monthBounds(month);
-    const rows =
-      (await prisma.attendance.findMany({
-        where: { userId: user.id, date: { gte: start, lt: end } },
-        orderBy: { date: 'asc' },
-        include: { marker: { select: { id: true, firstName: true, lastName: true } } },
-      })) ?? [];
-
-    const marks: AttendanceMark[] = rows.map((r: any) => ({
-      date: ymdOf(r.date),
-      status: r.status as AttendanceStatusValue,
-      manualDeduction: r.manualDeduction,
-    }));
-
-    return {
-      rows,
-      marks,
-      computed: computeMonth(month, this.employeeConfig(user), marks, today),
-    };
-  }
-
-  /** Snapshotted figures win once a month is finalised or paid (D10). */
-  private snapshotView(period: any) {
-    const earnedDays =
-      period.salaryType === 'daily_wage'
-        ? period.presentDays + period.lateDays + period.halfDays * 0.5 + period.paidOffDays
-        : 0;
-    const manualDeductionTotal = num(period.manualDeductionTotal);
-    const grossAmount =
-      period.salaryType === 'daily_wage'
-        ? round2(earnedDays * num(period.perDayRate))
-        : round2(num(period.baseAmount) - num(period.attendanceDeduction));
-
-    return {
-      counts: {
-        presentDays: period.presentDays,
-        absentDays: period.absentDays,
-        halfDays: period.halfDays,
-        lateDays: period.lateDays,
-        paidOffDays: period.paidOffDays,
-        unmarkedDays: period.unmarkedDays,
-      },
-      breakdown: {
-        salaryType: period.salaryType,
-        baseAmount: num(period.baseAmount),
-        perDayRate: num(period.perDayRate),
-        earnedDays,
-        // Reconstructed exactly as computeSalary derives it, NOT as
-        // net + manual: net is clamped at 0 (D8), so on a month where the
-        // deductions exceeded the pay, deriving gross from net would overstate
-        // it by the clamped amount.
-        grossAmount,
-        attendanceDeduction: num(period.attendanceDeduction),
-        manualDeductionTotal: num(period.manualDeductionTotal),
-        netAmount: num(period.netAmount),
-        unrecoveredExcess:
-          manualDeductionTotal > grossAmount
-            ? round2(manualDeductionTotal - grossAmount)
-            : 0,
-      },
-    };
-  }
-
-  /**
-   * GET /payroll — everyone who has to be paid for this month.
-   *
-   * Not just the currently-active staff: someone deactivated on the 20th still
-   * earned twenty days, and dropping them from the list would silently omit a
-   * salary the shop owes. Anyone with attendance in the month, or an existing
-   * salary period for it, is included regardless of `isActive`.
-   */
-  async getPayrollMonth(query: { month: string; branchId?: string }, actor: { branchId: number }) {
-    const month = query.month as Ym;
-    const branchId = query.branchId ? parseInt(query.branchId) : actor.branchId;
-    const today = istToday();
-
-    const { start, end } = monthBounds(month);
-
-    // Leavers: anyone who was marked present, or already has a salary period,
-    // in this month still belongs on the list.
-    const [markedInMonth, periodsInMonth] = await Promise.all([
-      prisma.attendance.findMany({
-        where: { branchId, date: { gte: start, lt: end } },
-        select: { userId: true },
-        distinct: ['userId'],
-      }),
-      prisma.salaryPeriod.findMany({
-        where: { branchId, month },
-        select: { userId: true },
-      }),
-    ]);
-    const carriedOver = [
-      ...new Set([
-        ...(markedInMonth ?? []).map((a: any) => a.userId),
-        ...(periodsInMonth ?? []).map((p: any) => p.userId),
-      ]),
-    ];
-
-    const users =
-      (await prisma.user.findMany({
-        where: {
-          branchId,
-          OR: [{ isActive: true }, { id: { in: carriedOver.length ? carriedOver : [-1] } }],
-        },
-        select: PAYROLL_USER_SELECT,
-        orderBy: [{ firstName: 'asc' }, { id: 'asc' }],
-      })) ?? [];
-
-    const ids = users.map((u: any) => u.id);
-
-    const [attendance, periods] = await Promise.all([
-      prisma.attendance.findMany({
-        where: { userId: { in: ids }, date: { gte: start, lt: end } },
-        select: { userId: true, date: true, status: true, manualDeduction: true },
-      }),
-      prisma.salaryPeriod.findMany({ where: { month, userId: { in: ids } } }),
-    ]);
-
-    const marksByUser = new Map<number, AttendanceMark[]>();
-    for (const r of (attendance ?? []) as any[]) {
-      const list = marksByUser.get(r.userId) ?? [];
-      list.push({
-        date: ymdOf(r.date),
-        status: r.status as AttendanceStatusValue,
-        manualDeduction: r.manualDeduction,
-      });
-      marksByUser.set(r.userId, list);
-    }
-    const periodByUser = new Map<number, any>(
-      ((periods ?? []) as any[]).map((p) => [p.userId, p])
-    );
-
-    const rows = users.map((u: any) => {
-      const config = this.employeeConfig(u);
-      const live = computeMonth(month, config, marksByUser.get(u.id) ?? [], today);
-      const period = periodByUser.get(u.id);
-      const settled = period && period.status !== 'open';
-      const view = settled ? this.snapshotView(period) : { counts: live.counts, breakdown: live.breakdown };
-
-      return {
-        userId: u.id,
-        name: fullName(u),
-        role: u.role,
-        branchId: u.branchId,
-        joiningDate: config.joiningDate,
-        weeklyOffDay: u.weeklyOffDay,
-        configured: isPayrollConfigured(config),
-        counts: view.counts,
-        ...view.breakdown,
-        // Rates come from the SNAPSHOT once the month is settled (D10) and from
-        // the live employee record while it is still open.
-        salaryType: settled ? period.salaryType : u.salaryType ?? null,
-        monthlySalary: settled ? num(period.baseAmount) : u.monthlySalary,
-        perDayRate: settled ? num(period.perDayRate) : u.perDayRate,
-        // D2 — surfaced so the owner sees "N days unmarked" before paying.
-        unmarkedDays: view.counts.unmarkedDays,
-        status: period?.status ?? 'open',
-        salaryPeriodId: period?.id ?? null,
-        payableId: period?.payableId ?? null,
-        finalisedAt: period?.finalisedAt ?? null,
-        paidAt: period?.paidAt ?? null,
-      };
-    });
-
-    const round2 = (n: number) => Math.round(n * 100) / 100;
-    const totals = {
-      employees: rows.length,
-      net: round2(rows.reduce((s, r) => s + num(r.netAmount), 0)),
-      pending: round2(
-        rows.filter((r) => r.status !== 'paid').reduce((s, r) => s + num(r.netAmount), 0)
-      ),
-      paid: round2(
-        rows.filter((r) => r.status === 'paid').reduce((s, r) => s + num(r.netAmount), 0)
-      ),
-      unmarkedDays: rows.reduce((s, r) => s + (r.unmarkedDays ?? 0), 0),
-    };
-
-    return { month, branchId, rows, totals };
-  }
-
-  /** GET /payroll/:userId/:month — the day-by-day grid plus the breakdown. */
-  async getPayrollDetail(userId: number, month: Ym) {
-    const user = await this.requireEmployee(userId);
-    const config = this.employeeConfig(user);
-    const today = istToday();
-    const { rows, computed } = await this.computeEmployeeMonth(user, month, today);
-
-    const period = await prisma.salaryPeriod.findUnique({
-      where: { userId_month: { userId, month } },
-    });
-    const settled = period && period.status !== 'open';
-    const view = settled
-      ? this.snapshotView(period)
-      : { counts: computed.counts, breakdown: computed.breakdown };
-
-    const byDate = new Map<string, any>(rows.map((r: any) => [ymdOf(r.date), r]));
-    const days = computed.days.map((date) => {
-      const row = byDate.get(date);
-      const beforeJoining = !!config.joiningDate && date < config.joiningDate;
-      const dow = dayOfWeek(date);
-      return {
-        date,
-        dayOfWeek: dow,
-        isWeeklyOff: config.weeklyOffDay !== null && config.weeklyOffDay === dow,
-        beforeJoining,
-        isFuture: date > today,
-        // D9 — pre-joining days are never markable; a closed month is frozen.
-        editable: !beforeJoining && !settled,
-        status: row?.status ?? null,
-        manualDeduction: row ? num(row.manualDeduction) : 0,
-        note: row?.note ?? null,
-        markedBy: row?.markedBy ?? null,
-        marker: row?.marker ?? null,
-      };
-    });
-
-    return {
-      month,
-      employee: {
-        id: user.id,
-        name: fullName(user),
-        role: user.role,
-        branchId: user.branchId,
-        joiningDate: config.joiningDate,
-        salaryType: user.salaryType,
-        monthlySalary: user.monthlySalary,
-        perDayRate: user.perDayRate,
-        weeklyOffDay: user.weeklyOffDay,
-        configured: isPayrollConfigured(config),
-      },
-      days,
-      counts: view.counts,
-      ...view.breakdown,
-      preJoiningDays: computed.preJoiningDays,
-      futureDays: computed.futureDays,
-      status: period?.status ?? 'open',
-      salaryPeriodId: period?.id ?? null,
-      payableId: period?.payableId ?? null,
-      finalisedAt: period?.finalisedAt ?? null,
-      paidAt: period?.paidAt ?? null,
-    };
-  }
-
-  /**
-   * POST /payroll/:userId/:month/finalise — snapshot the rates and counts onto
-   * the SalaryPeriod (D10) and raise the pending payable (D6, step 1).
-   */
-  async finalisePayroll(userId: number, month: Ym, actor: { userId: number; branchId: number }) {
-    const user = await this.requireEmployee(userId);
-    const config = this.employeeConfig(user);
-
-    if (!isPayrollConfigured(config)) {
-      throw new AppError(
-        `Salary is not configured for ${fullName(user)} — set a salary type, a per-day rate` +
-          (config.salaryType === 'fixed_monthly' ? ' and a monthly salary' : '') +
-          ' before finalising',
-        400
-      );
-    }
-
-    const existing = await prisma.salaryPeriod.findUnique({
-      where: { userId_month: { userId, month } },
-    });
-    if (existing && existing.status === 'paid') {
-      throw new AppError(`Salary for ${monthLabel(month)} is already paid`, 409);
-    }
-    if (existing && existing.status === 'finalised') {
-      throw new AppError(
-        `Salary for ${monthLabel(month)} is already finalised — reopen it to recalculate`,
-        409
-      );
-    }
-
-    const { computed } = await this.computeEmployeeMonth(user, month);
-    const b = computed.breakdown;
-    const c = computed.counts;
-
-    const data = {
-      branchId: user.branchId ?? actor.branchId,
-      salaryType: b.salaryType as any,
-      baseAmount: b.baseAmount,
-      perDayRate: b.perDayRate,
-      presentDays: c.presentDays,
-      absentDays: c.absentDays,
-      halfDays: c.halfDays,
-      lateDays: c.lateDays,
-      paidOffDays: c.paidOffDays,
-      unmarkedDays: c.unmarkedDays,
-      manualDeductionTotal: b.manualDeductionTotal,
-      attendanceDeduction: b.attendanceDeduction,
-      netAmount: b.netAmount,
-      status: 'finalised' as any,
-      finalisedAt: new Date(),
-    };
-
-    const period = await prisma.$transaction(async (tx: any) => {
-      const saved = await tx.salaryPeriod.upsert({
-        where: { userId_month: { userId, month } },
-        create: { userId, month, ...data },
-        update: data,
-        include: { user: { select: { id: true, firstName: true, lastName: true } } },
-      });
-      // D6 — finalising only ACCRUES the salary; the Paid action settles it.
-      const payable = await onSalaryFinalised(tx, saved, actor.userId);
-      return { ...saved, payableId: payable?.id ?? saved.payableId ?? null };
-    });
-
-    return {
-      ...period,
-      // D8 — reported, never carried into the next month.
-      unrecoveredExcess: b.unrecoveredExcess,
-      grossAmount: b.grossAmount,
-      earnedDays: b.earnedDays,
-    };
-  }
-
-  /** POST /payroll/:userId/:month/pay — settle the finalised month (D6, step 2). */
-  async payPayroll(
-    userId: number,
-    month: Ym,
-    body: {
-      method: SalaryPaymentIntent['method'];
-      paidAt?: string | null;
-      reference?: string | null;
-      notes?: string | null;
-    },
-    actor: { userId: number }
-  ) {
-    const period = await prisma.salaryPeriod.findUnique({
-      where: { userId_month: { userId, month } },
-    });
-    if (!period) {
-      throw new AppError(`Salary for ${monthLabel(month)} has not been finalised yet`, 404);
-    }
-    if (period.status === 'paid') {
-      throw new AppError(`Salary for ${monthLabel(month)} is already paid`, 409);
-    }
-    if (period.status !== 'finalised') {
-      throw new AppError(
-        `Finalise ${monthLabel(month)} before paying it`,
-        409
-      );
-    }
-
-    const paidAt = body.paidAt
-      ? body.paidAt.includes('T')
-        ? new Date(body.paidAt)
-        : dateOnly(body.paidAt)
-      : new Date();
-
-    const payment: SalaryPaymentIntent = {
-      amount: num(period.netAmount),
-      method: body.method,
-      paidAt,
-      reference: body.reference ?? null,
-      notes: body.notes ?? null,
-      createdBy: actor.userId,
-    };
-
-    return prisma.$transaction(async (tx: any) => {
-      const saved = await tx.salaryPeriod.update({
-        where: { id: period.id },
-        data: { status: 'paid' as any, paidAt, paidBy: actor.userId },
-        include: { user: { select: { id: true, firstName: true, lastName: true } } },
-      });
-      await onSalaryPaid(tx, saved, payment);
-      return saved;
-    });
-  }
-
-  /** POST /payroll/:userId/:month/reopen — owner only. */
-  async reopenPayroll(userId: number, month: Ym) {
-    const period = await prisma.salaryPeriod.findUnique({
-      where: { userId_month: { userId, month } },
-    });
-    if (!period) {
-      throw new AppError(`No salary period for ${monthLabel(month)}`, 404);
-    }
-    if (period.status === 'paid') {
-      throw new AppError(
-        `Salary for ${monthLabel(month)} is already paid — reverse the payment before reopening`,
-        409
-      );
-    }
-    if (period.status === 'open') return period;
-
-    // §6 — the accrual raised at finalise is voided in the SAME transaction as
-    // the reopen, so a reopened month can never leave a live salary payable
-    // behind. Refuses (409) if money has already moved against it.
-    return prisma.$transaction(async (tx: any) => {
-      await onSalaryReopened(tx, period);
-      return tx.salaryPeriod.update({
-        where: { id: period.id },
-        data: { status: 'open' as any, finalisedAt: null, payableId: null },
-        include: { user: { select: { id: true, firstName: true, lastName: true } } },
-      });
-    });
+    return prisma.user.findUnique({ where: { id }, select: EMPLOYEE_SELECT });
   }
 
   // ─── Commissions ────────────────────────────────────
@@ -1153,6 +394,100 @@ export class EmployeeService {
         },
       },
     };
+  }
+
+  /**
+   * One month of commission, day by day, for the Commissions page. Active
+   * employees only: someone who has been switched off counts nowhere. Each
+   * day carries its bills, so opening a day needs no second request. Days are
+   * BILL dates (sale.businessDate, else when the sale was made), like the list.
+   * Read-only: calculating and paying stay where they were.
+   */
+  async commissionDays(month: Ym, branchId?: number) {
+    const { start, end } = monthBounds(month);
+    const [rows, staff] = await Promise.all([
+      prisma.commission.findMany({
+        where: {
+          user: { isActive: true, ...(branchId ? { branchId } : {}) },
+          sale: {
+            OR: [
+              { businessDate: { gte: start, lt: end } },
+              {
+                businessDate: null,
+                createdAt: { gte: new Date(start.getTime() - IST_OFFSET_MS), lt: new Date(end.getTime() - IST_OFFSET_MS) },
+              },
+            ],
+          },
+        },
+        select: {
+          id: true,
+          userId: true,
+          amount: true,
+          rate: true,
+          status: true,
+          sale: { select: { id: true, saleNumber: true, total: true, businessDate: true, createdAt: true } },
+        },
+      }),
+      prisma.user.findMany({
+        where: { isActive: true, ...(branchId ? { branchId } : {}) },
+        select: { id: true, firstName: true, lastName: true, commissionRate: true },
+        orderBy: { firstName: 'asc' },
+      }),
+    ]);
+
+    type Bill = { id: number; userId: number; amount: number; rate: number; status: string; saleId: number; saleNumber: string; saleTotal: number };
+    type Day = { date: string; total: number; pending: number; paid: number; byUser: Record<number, number>; bills: Bill[] };
+    const days = new Map<string, Day>();
+    const byUser = new Map<number, { total: number; pending: number; paid: number }>();
+    for (const c of rows) {
+      const date = c.sale.businessDate ? ymdOf(c.sale.businessDate) : toIstYmd(c.sale.createdAt);
+      const amount = num(c.amount);
+      let day = days.get(date);
+      if (!day) {
+        day = { date, total: 0, pending: 0, paid: 0, byUser: {}, bills: [] };
+        days.set(date, day);
+      }
+      day.total += amount;
+      if (c.status === 'paid') day.paid += amount;
+      else if (c.status === 'pending') day.pending += amount;
+      day.byUser[c.userId] = (day.byUser[c.userId] ?? 0) + amount;
+      day.bills.push({
+        id: c.id,
+        userId: c.userId,
+        amount,
+        rate: num(c.rate),
+        status: c.status,
+        saleId: c.sale.id,
+        saleNumber: c.sale.saleNumber,
+        saleTotal: num(c.sale.total),
+      });
+      const u = byUser.get(c.userId) ?? { total: 0, pending: 0, paid: 0 };
+      u.total += amount;
+      if (c.status === 'paid') u.paid += amount;
+      else if (c.status === 'pending') u.pending += amount;
+      byUser.set(c.userId, u);
+    }
+
+    // Columns: everyone active who earns commission, or earned some this month.
+    const employees = staff
+      .filter((e) => num(e.commissionRate) > 0 || byUser.has(e.id))
+      .map((e) => {
+        const t = byUser.get(e.id) ?? { total: 0, pending: 0, paid: 0 };
+        return { id: e.id, name: fullName(e), total: round2(t.total), pending: round2(t.pending), paid: round2(t.paid) };
+      });
+
+    const list = [...days.values()]
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .map((d) => ({
+        ...d,
+        total: round2(d.total),
+        pending: round2(d.pending),
+        paid: round2(d.paid),
+        byUser: Object.fromEntries(Object.entries(d.byUser).map(([k, v]) => [k, round2(v)])),
+        bills: d.bills.sort((a, b) => a.saleNumber.localeCompare(b.saleNumber)),
+      }));
+    const sum = (k: 'total' | 'pending' | 'paid') => round2(list.reduce((s, d) => s + d[k], 0));
+    return { month, employees, days: list, totals: { total: sum('total'), pending: sum('pending'), paid: sum('paid') } };
   }
 
   /**
@@ -1408,6 +743,8 @@ export class EmployeeService {
       startDate: string;
       endDate: string;
       userId?: number;
+      /** Leave out anyone who has since been switched off (the day-wise page). */
+      activeOnly?: boolean;
     },
     actor?: { userId: number; branchId?: number }
   ) {
@@ -1419,6 +756,7 @@ export class EmployeeService {
       sale: this.billDateSaleFilter(query.startDate, query.endDate),
     };
     if (query.userId) where.userId = query.userId;
+    if (query.activeOnly) where.user = { isActive: true };
 
     // updateMany can't filter on a relation, so resolve the rows first. This
     // read is repeated INSIDE the transaction below — a read out here could go

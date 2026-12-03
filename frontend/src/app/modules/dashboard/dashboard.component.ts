@@ -411,9 +411,6 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   openItem(item: ActionableItem): void {
     switch (item.key) {
-      case 'attendance':
-        this.action.set('attendance');
-        break;
       case 'expenses':
         this.action.set('expenses');
         break;
@@ -421,17 +418,16 @@ export class DashboardComponent implements OnInit, OnDestroy {
         this.action.set('pending-sales');
         break;
       case 'salary':
-        // A full workflow: the payroll run itself, at the month that is due.
-        this.router.navigate(['/employees/payroll'], { queryParams: item.month ? { month: item.month } : {} });
+        // The month's salary entries, ready to mark paid, in Expenses.
+        this.router.navigate(['/expenses'], { queryParams: item.month ? { month: item.month } : {} });
         break;
     }
   }
 
   itemAction(item: ActionableItem): string {
     return {
-      attendance: 'Mark now →',
       expenses: 'Add · No Expense Today →',
-      salary: 'Open payroll →',
+      salary: 'Pay in Expenses →',
       pending_sales: 'Review →',
     }[item.key];
   }

@@ -41,9 +41,12 @@ const READ_ENDPOINTS: string[] = [
   '/users/',
   '/users/me',
   '/employees/',
-  '/employees/attendance',
   '/employees/commissions',
   // money
+  '/finance/month',
+  '/finance/recurring',
+  '/finance/floor-price',
+  '/finance/cash-flow',
   '/expenses/',
   '/expenses/categories',
   '/expenses/summary?startDate=2026-01-01&endDate=2026-12-31',

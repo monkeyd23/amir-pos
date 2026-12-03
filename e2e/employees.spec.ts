@@ -10,16 +10,15 @@ test.describe('Employees', () => {
   test('list page renders with heading, search and columns', async ({ page }) => {
     await expect(page.locator('h1').filter({ hasText: 'Employees' })).toBeVisible();
     await expect(page.locator('input[placeholder="Search employees..."]')).toBeVisible();
-    for (const col of ['Name', 'Role', 'Branch', 'Status']) {
+    for (const col of ['Name', 'Role', 'Branch', 'Salary', 'Status']) {
       await expect(page.locator(`th:has-text("${col}")`).first()).toBeVisible();
     }
     await expect(page.getByRole('link', { name: 'Add Employee' })).toBeVisible();
   });
 
-  test('attendance page loads', async ({ page }) => {
+  test('the retired attendance page lands on the employee list', async ({ page }) => {
     await page.goto('/employees/attendance');
-    await expect(page).toHaveURL(/\/employees\/attendance/);
-    await expect(page.locator('h1').filter({ hasText: 'Attendance' })).toBeVisible({ timeout: 10000 });
+    await expect(page).toHaveURL(/\/employees$/);
   });
 
   test('commissions page loads', async ({ page }) => {

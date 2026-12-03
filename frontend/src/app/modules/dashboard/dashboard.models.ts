@@ -165,7 +165,7 @@ export interface EodSummary {
 }
 
 export interface ActionableItem {
-  key: 'attendance' | 'expenses' | 'salary' | 'pending_sales';
+  key: 'expenses' | 'salary' | 'pending_sales';
   state: 'done' | 'pending' | 'hidden';
   tier: Tier;
   label: string;

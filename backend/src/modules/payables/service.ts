@@ -2,17 +2,10 @@ import { Prisma } from '@prisma/client';
 import prisma from '../../config/database';
 import { AppError } from '../../middleware/errorHandler';
 import { getPagination, buildPaginationMeta } from '../../utils/helpers';
-import {
-  Ym,
-  Ymd,
-  dateOnly,
-  dueDateFor,
-  istToday,
-  monthBounds,
-  monthLabel,
-  ymdOf,
-} from '../../utils/ist';
+import { Ym, Ymd, dateOnly, istThisMonth, istToday, monthBounds, ymdOf } from '../../utils/ist';
 import { vendorOutstandingTotal } from '../vendors/service';
+import { materialiseRecurring } from '../finance/recurring';
+import { ensureSalaryPayables } from '../finance/salary-payables';
 
 // Decimals arrive as strings; comparing money with `>=` after two roundings
 // needs slack or a fully-paid row can miss `paid` by a hundredth of a paisa.
@@ -34,7 +27,7 @@ export const statusFor = (
 };
 
 export const payableInclude = {
-  category: { select: { id: true, name: true, isSystem: true, isRecurring: true } },
+  category: { select: { id: true, name: true, isSystem: true } },
   subject: { select: { id: true, firstName: true, lastName: true } },
   payments: { orderBy: { paidAt: 'desc' as const } },
 } satisfies Prisma.PayableInclude;
@@ -135,63 +128,25 @@ class PayableService {
     return shapePayable(payable);
   }
 
-  // ─── Month materialisation (§4.1) ──────────────────────────────────────
+  // ─── Month materialisation (§4.1, KAN-12) ──────────────────────────────
 
   /**
-   * Turn every active recurring category into one pending payable for `month`.
+   * Materialise `month`'s fixed commitments as pending payables: one per
+   * recurring expense in its period, and (from the KAN-12 go-live month) one
+   * per employee's salary. Called on every page load, so every write is an
+   * idempotent upsert on a unique dedupe key.
    *
-   * Called on every page load, so it must be idempotent AND race-free: the
-   * write is a single `upsert` on the unique `dedupeKey`, never a find-then-
-   * create. `update: {}` is deliberate — a row the owner has already edited or
-   * part-paid must never be reset by a later page load.
-   *
-   * System categories (Salaries) are skipped: payroll feeds those (§6).
+   * Future months are never materialised: a pending row for next month would
+   * read as money owed today. Their commitments are still shown, computed
+   * from the configuration (`finance/commitments.ts`).
    */
   async ensureMonth(month: Ym, branchId: number, userId: number) {
-    const categories = await prisma.expenseCategory.findMany({
-      where: { isActive: true, isRecurring: true, isSystem: false },
-      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-    });
-
-    const keys = (categories || []).map((c: any) => dedupeKeys.recurring(branchId, c.id, month));
-    const existing = keys.length
-      ? await prisma.payable.findMany({
-          where: { dedupeKey: { in: keys } },
-          select: { dedupeKey: true },
-        })
-      : [];
-    const known = new Set((existing || []).map((p: any) => p.dedupeKey));
-
-    const payables = [];
-    for (const category of categories || []) {
-      const dedupeKey = dedupeKeys.recurring(branchId, category.id, month);
-      const created = await prisma.payable.upsert({
-        where: { dedupeKey },
-        update: {},
-        create: {
-          branchId,
-          source: 'recurring_expense',
-          categoryId: category.id,
-          periodMonth: month,
-          title: `${category.name} – ${monthLabel(month)}`,
-          amount: category.defaultAmount ? Number(category.defaultAmount) : 0,
-          dueDate: category.dueDay ? dateOnly(dueDateFor(month, category.dueDay)) : null,
-          dedupeKey,
-          isSystem: false,
-          createdBy: userId,
-        },
-        include: payableInclude,
-      });
-      if (created) payables.push(shapePayable(created));
+    if (month > istThisMonth()) {
+      return { month, branchId, created: 0, future: true };
     }
-
-    return {
-      month,
-      branchId,
-      created: keys.filter((k) => !known.has(k)).length,
-      existing: known.size,
-      payables,
-    };
+    const created = await materialiseRecurring(month, branchId, userId);
+    await ensureSalaryPayables(month, branchId, userId);
+    return { month, branchId, created, future: false };
   }
 
   // ─── Ad-hoc entry ──────────────────────────────────────────────────────
@@ -202,7 +157,7 @@ class PayableService {
       if (!category) throw new AppError('Expense category not found', 404);
       if (category.isSystem) {
         throw new AppError(
-          `"${category.name}" is a system category — those entries are created by payroll, not by hand`,
+          `"${category.name}" is a system category: salaries come from each employee's salary in Employees`,
           409
         );
       }
@@ -234,7 +189,7 @@ class PayableService {
     if (!payable) throw new AppError('Payable not found', 404);
     this.assertBranchAccess(payable, viewer);
     // §6 — auto-created rows are read-only here; correct them at the source
-    // screen (payroll / commissions) and let the change flow down.
+    // screen (the employee's salary / commissions) and let the change flow down.
     if (payable.isSystem) {
       throw new AppError(
         'This entry is maintained by the system — edit it at the screen that created it',
@@ -521,69 +476,34 @@ class PayableService {
   // ─── Categories (§4.1) ─────────────────────────────────────────────────
 
   async listCategories(includeInactive = false) {
-    const categories = await prisma.expenseCategory.findMany({
+    return prisma.expenseCategory.findMany({
       where: includeInactive ? {} : { isActive: true },
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
     });
-    return (categories || []).map((c: any) => ({
-      ...c,
-      defaultAmount: c.defaultAmount == null ? null : Number(c.defaultAmount),
-    }));
   }
 
-  async createCategory(input: {
-    name: string;
-    isRecurring?: boolean;
-    defaultAmount?: number | null;
-    dueDay?: number | null;
-    sortOrder?: number;
-    accountId?: number | null;
-  }) {
+  async createCategory(input: { name: string; sortOrder?: number; accountId?: number | null }) {
     const existing = await prisma.expenseCategory.findUnique({ where: { name: input.name } });
     if (existing) throw new AppError('A category with that name already exists', 409);
 
-    const category = await prisma.expenseCategory.create({
+    return prisma.expenseCategory.create({
       data: {
         name: input.name,
-        isRecurring: input.isRecurring ?? false,
-        defaultAmount: input.defaultAmount ?? null,
-        dueDay: input.dueDay ?? null,
         sortOrder: input.sortOrder ?? 0,
         accountId: input.accountId ?? null,
       },
     });
-    return category;
   }
 
   async updateCategory(
     id: number,
-    input: {
-      name?: string;
-      isRecurring?: boolean;
-      defaultAmount?: number | null;
-      dueDay?: number | null;
-      sortOrder?: number;
-      isActive?: boolean;
-      accountId?: number | null;
-    }
+    input: { name?: string; sortOrder?: number; isActive?: boolean; accountId?: number | null }
   ) {
     const category = await prisma.expenseCategory.findUnique({ where: { id } });
     if (!category) throw new AppError('Category not found', 404);
-    // Salaries is fed by payroll (§6). Letting it also materialise a monthly
-    // recurring row is exactly the duplicate-salary-entry bug the system
-    // category flag exists to prevent.
-    if (category.isSystem && input.isRecurring) {
-      throw new AppError(
-        `"${category.name}" is fed by payroll and cannot be made a recurring expense`,
-        409
-      );
-    }
 
     const data: Prisma.ExpenseCategoryUpdateInput = {};
     if (input.name !== undefined) data.name = input.name;
-    if (input.isRecurring !== undefined) data.isRecurring = input.isRecurring;
-    if (input.defaultAmount !== undefined) data.defaultAmount = input.defaultAmount;
-    if (input.dueDay !== undefined) data.dueDay = input.dueDay;
     if (input.sortOrder !== undefined) data.sortOrder = input.sortOrder;
     if (input.isActive !== undefined) data.isActive = input.isActive;
     if (input.accountId !== undefined) {
@@ -676,8 +596,6 @@ export async function payWithinTx(
  * one so the creating job can be re-run without doubling the books.
  */
 export const dedupeKeys = {
-  recurring: (branchId: number, categoryId: number, month: string) =>
-    `recurring:${branchId}:${categoryId}:${month}`,
   payroll: (salaryPeriodId: number) => `payroll:${salaryPeriodId}`,
   commission: (userId: number, month: string) => `commission:${userId}:${month}`,
   legacyExpense: (expenseId: number) => `legacy-expense:${expenseId}`,

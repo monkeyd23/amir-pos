@@ -7,7 +7,6 @@ import { HIGH_DISCOUNT_PCT } from './activity';
 import { round1, round2, Scope } from './metrics';
 import { addDays, DayRange } from './periods';
 import { DashboardQuery, DashboardViewer, resolveViewerPeriod } from './service';
-import { attendanceGap } from './actionable';
 import { expiringSoon } from '../loyalty/expiry';
 import { getSetting } from '../settings/service';
 import { AlertSettings, DEFAULT_ALERT_SETTINGS } from './alerts';
@@ -34,7 +33,6 @@ export type DrillKind =
   | 'product'
   | 'held'
   | 'eod'
-  | 'attendance'
   | 'loyalty';
 
 const ELEMENT: Record<DrillKind, DashboardElement> = {
@@ -49,7 +47,6 @@ const ELEMENT: Record<DrillKind, DashboardElement> = {
   product: 'alerts',
   held: 'recentTransactions',
   eod: 'eod',
-  attendance: 'actionable',
   loyalty: 'alerts',
 };
 
@@ -98,8 +95,6 @@ export async function drill(
       return heldDetail(viewer, query.id);
     case 'eod':
       return eodDetail(viewer.branchId, businessDate);
-    case 'attendance':
-      return attendanceDetail(viewer.branchId, businessDate);
     case 'loyalty':
       return loyaltyDetail();
     default:
@@ -511,20 +506,6 @@ async function eodDetail(branchId: number, businessDate: string) {
       closingFloat: n(s.closingFloat),
       upi: { expected: n(s.expectedUpi), received: n(s.upiReceived), variance: s.upiVariance != null ? round2(-Number(s.upiVariance)) : null },
       card: { expected: n(s.expectedCard), received: n(s.cardReceived), variance: s.cardVariance != null ? round2(-Number(s.cardVariance)) : null },
-    })),
-  };
-}
-
-/** §1.6: every active employee for the trading day, with today's mark if any. */
-async function attendanceDetail(branchId: number, businessDate: string) {
-  const { staff, marked } = await attendanceGap(branchId, businessDate);
-  return {
-    date: businessDate,
-    staff: staff.map((u) => ({
-      userId: u.id,
-      name: `${u.firstName} ${u.lastName ?? ''}`.trim(),
-      role: u.role,
-      status: marked.get(u.id) ?? null,
     })),
   };
 }

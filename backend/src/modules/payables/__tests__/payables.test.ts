@@ -18,14 +18,29 @@ const rentCategory = {
   id: 4,
   name: 'Rent',
   isActive: true,
-  isRecurring: true,
   isSystem: false,
-  defaultAmount: '15000',
-  dueDay: 5,
   sortOrder: 1,
 };
 
-const RENT_KEY = 'recurring:1:4:2026-08';
+// KAN-12: the recurring commitment lives on its own row with dated revisions.
+const rentRecurring = {
+  id: 3,
+  branchId: 1,
+  categoryId: 4,
+  title: 'Rent',
+  description: null,
+  dueDay: 5,
+  startMonth: '2026-06',
+  endMonth: null,
+  revisions: [
+    { effectiveMonth: '2026-06', amount: '14000' },
+    { effectiveMonth: '2026-08', amount: '15000' },
+    { effectiveMonth: '2026-10', amount: '16000' },
+  ],
+  category: { id: 4, name: 'Rent' },
+};
+
+const RENT_KEY = 'recurring-expense:3:2026-08';
 
 const rentPayable = {
   id: 11,
@@ -45,12 +60,13 @@ const rentPayable = {
 describe('Payables Module', () => {
   // ─── POST /ensure-month — idempotent materialisation (§4.1) ────────────
   describe('POST /ensure-month', () => {
-    it('materialises one payable per recurring category, and calling it twice does not double up', async () => {
-      prismaMock.expenseCategory.findMany.mockResolvedValue([rentCategory]);
+    it('materialises one payable per recurring expense at the amount in force, and twice does not double up', async () => {
+      prismaMock.recurringExpense.findMany.mockResolvedValue([rentRecurring]);
+      prismaMock.user.findMany.mockResolvedValue([]);
+      prismaMock.payable.findUnique.mockResolvedValue(null);
       prismaMock.payable.upsert.mockResolvedValue(rentPayable);
 
       // First page load — nothing exists yet.
-      prismaMock.payable.findMany.mockResolvedValue([]);
       const first = await request(app)
         .post(`${BASE}/ensure-month`)
         .set('Authorization', authHeader(testUsers.owner))
@@ -64,14 +80,16 @@ describe('Payables Module', () => {
       // Never overwrite a row the owner has already edited or part-paid.
       expect(upsertArgs.update).toEqual({});
       expect(upsertArgs.create.title).toBe('Rent – Aug 2026');
+      // August's revision, not June's or October's.
       expect(upsertArgs.create.amount).toBe(15000);
+      expect(upsertArgs.create.sourceRefId).toBe(3);
       expect(upsertArgs.create.dueDate).toEqual(new Date(Date.UTC(2026, 7, 5)));
 
       // Second page load — the row is already there.
       jest.clearAllMocks();
-      prismaMock.expenseCategory.findMany.mockResolvedValue([rentCategory]);
-      prismaMock.payable.upsert.mockResolvedValue(rentPayable);
-      prismaMock.payable.findMany.mockResolvedValue([{ dedupeKey: RENT_KEY }]);
+      prismaMock.recurringExpense.findMany.mockResolvedValue([rentRecurring]);
+      prismaMock.user.findMany.mockResolvedValue([]);
+      prismaMock.payable.findUnique.mockResolvedValue({ id: 11 });
 
       const second = await request(app)
         .post(`${BASE}/ensure-month`)
@@ -80,26 +98,33 @@ describe('Payables Module', () => {
 
       expect(second.status).toBe(200);
       expect(second.body.data.created).toBe(0);
-      expect(second.body.data.existing).toBe(1);
-      // Still one upsert on the same key — one row, not two.
-      expect(prismaMock.payable.upsert).toHaveBeenCalledTimes(1);
-      expect(prismaMock.payable.upsert.mock.calls[0][0].where).toEqual({ dedupeKey: RENT_KEY });
+      expect(prismaMock.payable.upsert).not.toHaveBeenCalled();
     });
 
-    it('skips system categories — payroll feeds Salaries', async () => {
-      prismaMock.expenseCategory.findMany.mockResolvedValue([]);
-      prismaMock.payable.findMany.mockResolvedValue([]);
+    it('skips months before a recurring expense starts', async () => {
+      prismaMock.recurringExpense.findMany.mockResolvedValue([rentRecurring]);
+      prismaMock.user.findMany.mockResolvedValue([]);
+      prismaMock.payable.findUnique.mockResolvedValue(null);
 
-      await request(app)
+      const res = await request(app)
         .post(`${BASE}/ensure-month`)
         .set('Authorization', authHeader(testUsers.owner))
-        .send({ month: '2026-08' });
+        .send({ month: '2026-05' });
 
-      expect(prismaMock.expenseCategory.findMany.mock.calls[0][0].where).toEqual({
-        isActive: true,
-        isRecurring: true,
-        isSystem: false,
-      });
+      expect(res.body.data.created).toBe(0);
+      expect(prismaMock.payable.upsert).not.toHaveBeenCalled();
+    });
+
+    it('never materialises a future month: a pending row would read as owed today', async () => {
+      const res = await request(app)
+        .post(`${BASE}/ensure-month`)
+        .set('Authorization', authHeader(testUsers.owner))
+        .send({ month: '2099-01' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.future).toBe(true);
+      expect(prismaMock.recurringExpense.findMany).not.toHaveBeenCalled();
+      expect(prismaMock.payable.upsert).not.toHaveBeenCalled();
     });
 
     it('rejects a malformed month', async () => {
@@ -369,23 +394,8 @@ describe('Payables Module', () => {
         .set('Authorization', authHeader(testUsers.owner));
 
       expect(res.status).toBe(200);
-      expect(res.body.data[0].defaultAmount).toBe(15000);
+      expect(res.body.data[0].name).toBe('Rent');
       expect(prismaMock.payable.findUnique).not.toHaveBeenCalled();
-    });
-
-    it('refuses to make a system category recurring', async () => {
-      prismaMock.expenseCategory.findUnique.mockResolvedValue({
-        id: 6,
-        name: 'Salaries',
-        isSystem: true,
-      });
-
-      const res = await request(app)
-        .put(`${BASE}/categories/6`)
-        .set('Authorization', authHeader(testUsers.owner))
-        .send({ isRecurring: true });
-
-      expect(res.status).toBe(409);
     });
   });
   // ─── Branch scoping ─────────────────────────────────────────────────────

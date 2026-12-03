@@ -9,9 +9,6 @@ interface PayableCategory {
   id: number;
   name: string;
   isActive: boolean;
-  isRecurring: boolean;
-  defaultAmount?: string | number | null;
-  dueDay?: number | null;
   isSystem: boolean;
   sortOrder: number;
   accountId?: number | null;
@@ -69,20 +66,6 @@ export class CategoryListComponent implements OnInit, OnDestroy {
       });
   }
 
-  get recurring(): PayableCategory[] {
-    return this.categories.filter((c) => c.isRecurring);
-  }
-
-  get oneOff(): PayableCategory[] {
-    return this.categories.filter((c) => !c.isRecurring);
-  }
-
-  get monthlyRecurringTotal(): number {
-    return this.recurring
-      .filter((c) => c.isActive)
-      .reduce((sum, c) => sum + Number(c.defaultAmount ?? 0), 0);
-  }
-
   /**
    * Categories are deactivated, never hard-deleted — old payables still point
    * at them and the month history has to stay readable.
@@ -116,31 +99,5 @@ export class CategoryListComponent implements OnInit, OnDestroy {
           this.notify.error(err.error?.error || 'Failed to update category');
         },
       });
-  }
-
-  formatCurrency(value: string | number | null | undefined): string {
-    const n = Number(value ?? 0);
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 2,
-    }).format(Number.isFinite(n) ? n : 0);
-  }
-
-  ordinal(day: number | null | undefined): string {
-    if (!day) return '—';
-    const rem100 = day % 100;
-    if (rem100 >= 11 && rem100 <= 13) return `${day}th`;
-    switch (day % 10) {
-      case 1:
-        return `${day}st`;
-      case 2:
-        return `${day}nd`;
-      case 3:
-        return `${day}rd`;
-      default:
-        return `${day}th`;
-    }
   }
 }

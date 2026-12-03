@@ -5,7 +5,7 @@ import { API, apiLogin, authHeaders, BARCODE } from './lib';
 /**
  * §9.2 — monthly commission statement: original → deductions → net per employee.
  * Ensures a commission exists (agent rate → sale → payroll calc), then checks
- * the statement math (API) and the commissions-page view (UI).
+ * the statement math (API) and the day-wise commissions page (UI).
  */
 
 async function ensureCommission(request: APIRequestContext, token: string) {
@@ -53,12 +53,11 @@ test('§9.2 — statement math: net = original − deductions per employee', asy
   }
 });
 
-test('§9.2 — commissions page shows the statement (original/deductions/net)', async ({ page }) => {
+test('commissions page lists the month day by day and opens a day', async ({ page }) => {
   await login(page);
-  await page.goto('/employees/commissions');
-  const stmt = page.locator('[data-testid="commission-statement"]');
-  await expect(stmt).toBeVisible({ timeout: 10000 });
-  await expect(stmt.getByText('Original')).toBeVisible();
-  await expect(stmt.getByText('Deductions')).toBeVisible();
-  await expect(stmt.getByText('Net', { exact: true })).toBeVisible();
+  await page.goto('/employees/commissions?month=2026-06');
+  await expect(page.getByText('Day total')).toBeVisible({ timeout: 10000 });
+  const firstDay = page.locator('tbody tr').first();
+  await firstDay.click();
+  await expect(page.getByText('Bill amount')).toBeVisible();
 });
