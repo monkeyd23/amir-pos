@@ -13,6 +13,8 @@ interface ListProductsQuery {
   size?: string;
   color?: string;
   search?: string;
+  /** 'true' keeps only products with at least one piece at the branch in context. */
+  inStock?: string;
 }
 
 /**
@@ -63,6 +65,12 @@ export const materialiseVariantPrices = (
  * number always matches the variants beside it. `isLowStock` reuses the
  * existing `quantity <= minStockLevel` rule (see `inventory/service.ts`),
  * rolled up to the product, rather than inventing a second threshold.
+ *
+ * `inStock=true` drops products with nothing on hand at `branchId` (KAN-14).
+ * It is applied in the query, not to the page afterwards, so the paging and
+ * the total count only ever see the products that are actually shown. A
+ * product qualifies when one of its listed variants has a piece here, which is
+ * the same set of variants the stock figure is summed over.
  */
 export const listProducts = async (query: ListProductsQuery, branchId: number) => {
   const { page, limit, skip } = getPagination(query);
@@ -107,6 +115,15 @@ export const listProducts = async (query: ListProductsQuery, branchId: number) =
   // If filtering by variant attributes, only include products that have matching variants
   if (query.size || query.color) {
     where.variants = { some: { ...variantFilter, isActive: true } };
+  }
+  if (query.inStock === 'true') {
+    where.variants = {
+      some: {
+        ...variantFilter,
+        isActive: true,
+        inventory: { some: { branchId, quantity: { gt: 0 } } },
+      },
+    };
   }
 
   const [products, total] = await Promise.all([

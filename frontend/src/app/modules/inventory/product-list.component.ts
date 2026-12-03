@@ -74,6 +74,11 @@ export class ProductListComponent implements OnInit, OnDestroy {
   search = '';
   selectedBrandId: number | null = null;
   selectedCategoryId: number | null = null;
+  /**
+   * Sold-out articles are hidden unless asked for (KAN-14). The server does
+   * the filtering, so paging and the total only count what is shown.
+   */
+  showOutOfStock = false;
 
   // Pagination
   page = 1;
@@ -165,6 +170,7 @@ export class ProductListComponent implements OnInit, OnDestroy {
     if (this.search) params['search'] = this.search;
     if (this.selectedBrandId) params['brandId'] = this.selectedBrandId;
     if (this.selectedCategoryId) params['categoryId'] = this.selectedCategoryId;
+    if (!this.showOutOfStock) params['inStock'] = 'true';
 
     this.api
       .get<ApiResponse<Product[]>>('/products', params)
@@ -214,6 +220,12 @@ export class ProductListComponent implements OnInit, OnDestroy {
     this.loadProducts();
   }
 
+  onShowOutOfStockChange(show: boolean): void {
+    this.showOutOfStock = show;
+    this.page = 1;
+    this.loadProducts();
+  }
+
   clearFilters(): void {
     this.search = '';
     this.selectedBrandId = null;
@@ -224,6 +236,13 @@ export class ProductListComponent implements OnInit, OnDestroy {
 
   get hasFilters(): boolean {
     return !!this.search || !!this.selectedBrandId || !!this.selectedCategoryId;
+  }
+
+  get emptyMessage(): string {
+    const hidden = this.showOutOfStock ? '' : ' Out of stock articles are hidden.';
+    if (this.hasFilters) return `Try adjusting your filters.${hidden}`;
+    if (!this.showOutOfStock) return 'Nothing is in stock. Tick "Show out of stock" to see sold-out articles.';
+    return 'Get started by adding your first product';
   }
 
   get totalPages(): number {

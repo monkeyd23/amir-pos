@@ -41,6 +41,17 @@
     }
   </select>
 
+  <label class="inline-flex items-center gap-2 px-3 py-2.5 text-sm font-body text-on-surface-variant hover:text-on-surface rounded-lg cursor-pointer select-none">
+    <input
+      type="checkbox"
+      [checked]="showOutOfStock"
+      (change)="onShowOutOfStockChange($any($event.target).checked)"
+      data-testid="show-out-of-stock"
+      class="w-4 h-4 accent-primary cursor-pointer rounded"
+    />
+    Show out of stock
+  </label>
+
   @if (hasFilters) {
     <button
       (click)="clearFilters()"
@@ -62,8 +73,8 @@
   <app-empty-state
     icon="inventory_2"
     title="No products found"
-    [message]="hasFilters ? 'Try adjusting your filters' : 'Get started by adding your first product'"
-    [actionText]="hasFilters ? '' : 'Add Product'"
+    [message]="emptyMessage"
+    [actionText]="hasFilters || !showOutOfStock ? '' : 'Add Product'"
     (actionClick)="openAddProduct()"
   ></app-empty-state>
 }
