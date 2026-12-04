@@ -193,6 +193,22 @@ describe('Products Module', () => {
     });
   });
 
+  describe('GET /valuation (switched-off stock counts, KAN-26)', () => {
+    it("counts a switched-off article's pieces in the stock value", async () => {
+      prismaMock.productVariant.findMany.mockResolvedValue([
+        { priceOverride: 1000, landingOverride: 600, product: { basePrice: 1000, landingPrice: 600, costPrice: 500 }, inventory: [{ quantity: 2 }] },
+        { priceOverride: null, landingOverride: null, product: { basePrice: 500, landingPrice: null, costPrice: 300 }, inventory: [{ quantity: 1 }] },
+      ]);
+
+      const res = await request(app).get(`${BASE}/valuation`).set('Authorization', authHeader(testUsers.owner));
+
+      expect(res.status).toBe(200);
+      // No product.isActive filter: the shelf decides, not the switch.
+      expect(prismaMock.productVariant.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { isActive: true } }));
+      expect(res.body.data).toEqual({ totalSaleValue: 2500, totalPurchaseValue: 1500, totalUnits: 3 });
+    });
+  });
+
   describe('GET / (search by brand, KAN-26)', () => {
     it('matches the brand name, so "SANA" finds articles named only by a design code', async () => {
       prismaMock.product.findMany.mockResolvedValue([]);

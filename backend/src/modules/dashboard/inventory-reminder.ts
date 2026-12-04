@@ -45,7 +45,9 @@ export interface StockTotals {
 }
 
 const lowStockWhere = (branchId: number) => Prisma.sql`
-  i."branchId" = ${branchId} AND v."isActive" = true AND p."isActive" = true
+  i."branchId" = ${branchId} AND v."isActive" = true
+  -- KAN-26: a switched-off article still counts while it has pieces here.
+  AND (p."isActive" = true OR i.quantity > 0)
   AND COALESCE(NULLIF(i."minStockLevel", 0), p."reorderLevel") IS NOT NULL
   AND i.quantity < COALESCE(NULLIF(i."minStockLevel", 0), p."reorderLevel")`;
 

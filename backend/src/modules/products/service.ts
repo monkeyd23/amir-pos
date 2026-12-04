@@ -225,14 +225,16 @@ const stockForVariants = async (variantIds: number[], branchId: number) => {
 };
 
 /**
- * Inventory valuation across ALL active variants (not just one page):
+ * Inventory valuation across ALL active variants (not just one page). A
+ * switched-off article still counts while it has stock (KAN-26): the pieces are
+ * on the shelf, so they belong in the value the shop cross-checks.
  *  - saleValue     = Σ effective Sale Price × stock  (priceOverride ?? product.basePrice)
  *  - purchaseValue = Σ effective landing cost × stock (landingOverride ?? product.landingPrice ?? costPrice)
  * Stock is summed across every branch. Prices are Prisma Decimals → Number() before math.
  */
 export const getInventoryValuation = async () => {
   const variants = await prisma.productVariant.findMany({
-    where: { isActive: true, product: { isActive: true } },
+    where: { isActive: true },
     select: {
       priceOverride: true,
       landingOverride: true,
