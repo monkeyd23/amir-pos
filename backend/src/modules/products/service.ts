@@ -91,6 +91,9 @@ export const listProducts = async (query: ListProductsQuery, branchId: number) =
     where.OR = [
       { name: { contains: query.search, mode: 'insensitive' } },
       { slug: { contains: query.search, mode: 'insensitive' } },
+      // KAN-26: staff search by brand ("SANA"), and many articles are named by
+      // a design code that never contains it, so the brand name counts too.
+      { brand: { name: { contains: query.search, mode: 'insensitive' } } },
       // The article code is exact, like the barcode, for the same reason; "7"
       // and "007" both find article 007.
       ...(articleCode ? [{ articleCode }] : []),

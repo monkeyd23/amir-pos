@@ -172,6 +172,25 @@ describe('Products Module', () => {
   });
 
   // ─── GET /?inStock=true (KAN-14: hide sold-out articles) ─────
+  describe('GET / (search by brand, KAN-26)', () => {
+    it('matches the brand name, so "SANA" finds articles named only by a design code', async () => {
+      prismaMock.product.findMany.mockResolvedValue([]);
+      prismaMock.product.count.mockResolvedValue(0);
+
+      const res = await request(app)
+        .get(`${BASE}?search=SANA&inStock=true`)
+        .set('Authorization', authHeader(testUsers.cashier));
+
+      expect(res.status).toBe(200);
+      const { where } = (prismaMock.product.findMany.mock.calls[0][0] as any);
+      expect(where.OR).toEqual(
+        expect.arrayContaining([{ brand: { name: { contains: 'SANA', mode: 'insensitive' } } }])
+      );
+      // The in-stock filter still applies alongside the search.
+      expect(where.variants.some.inventory).toEqual({ some: { branchId: 1, quantity: { gt: 0 } } });
+    });
+  });
+
   describe('GET / (inStock filter)', () => {
     const inStockAtBranch1 = {
       some: {
