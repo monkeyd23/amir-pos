@@ -24,7 +24,7 @@ import {
   verifyExchangeOverrideGrant,
 } from '../../services/exchange-override';
 import { snapshotMrp, tagMrp } from './tag-mrp';
-import { formatDdMmYyyy } from '@clothing-erp/shared';
+import { canSeeLandingCost, formatDdMmYyyy } from '@clothing-erp/shared';
 import { resolveReturnReason } from './return-reason';
 import { pointsExpiryDate } from '../loyalty/expiry';
 import { markBasketsBilled } from '../floor-baskets/service';
@@ -37,6 +37,7 @@ import {
 import { liveHoldsForVariant, paidUnfulfilledClaims } from '../shop/availability';
 import {
   landedUnitCost,
+  landingPriceOf,
   nonClearanceChargePrice as sharedNonClearanceChargePrice,
   PricedVariant,
 } from './pricing';
@@ -1756,7 +1757,7 @@ export class PosService {
     return created.id;
   }
 
-  async lookupBarcode(code: string, branchId: number) {
+  async lookupBarcode(code: string, branchId: number, role?: string) {
     const include = {
       product: {
         include: {
@@ -1873,6 +1874,9 @@ export class PosService {
       clearance: isClearance,
       /** Null when the website has no interest in this stock. */
       onlineClaim,
+      // KAN-23: the Landing Price, for the Owner and Manager only. Left off the
+      // payload entirely for anyone else, never just blanked.
+      ...(canSeeLandingCost(role) && { landingCost: landingPriceOf(variant) }),
     };
   }
 
@@ -1927,7 +1931,7 @@ export class PosService {
     return sharedNonClearanceChargePrice(variant);
   }
 
-  async searchProducts(query: string, branchId: number) {
+  async searchProducts(query: string, branchId: number, role?: string) {
     const variants = await prisma.productVariant.findMany({
       where: {
         isActive: true,
@@ -1989,6 +1993,7 @@ export class PosService {
           isClearance ? Number(v.clearancePrice) : this.nonClearanceChargePrice(v)
         ),
         stock: stockMap.get(v.id) ?? 0,
+        ...(canSeeLandingCost(role) && { landingCost: landingPriceOf(v) }),
       };
     });
   }

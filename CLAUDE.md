@@ -380,6 +380,15 @@ is landing cost + this month's commitment ÷ expected articles + variable cost
 per article, rounded UP to ₹5. It shows on the Finance > Floor Price page only:
 the shop asked for no floor guidance at the till (KAN-20 undid KAN-8).
 
+### 7k. Landing price at the till is Owner and Manager only (KAN-23)
+Each billing line shows "Landing ₹X" under its price for the Owner and the
+Manager. The SERVER decides (`canSeeLandingCost` in `shared/src/landing-cost-access.ts`):
+`/pos/lookup` and `/pos/products/search` leave `landingCost` off the payload for
+every other role. It is the Landing Price as entered (`landingPriceOf`, variant
+then article), never the purchase cost. Screen only: checkout sends barcodes and
+quantities, held bills are saved without it (resume fetches it again), and no
+bill prints it. The mobile POS catalog does not carry it.
+
 ### 8. ts-node-dev sometimes misses file changes
 If you edit a file and don't see `[INFO] Restarting` in the backend log, force a restart. The `--respawn` flag isn't perfectly reliable. `touch` doesn't always work; you may need to modify file content (add/remove a blank line).
 

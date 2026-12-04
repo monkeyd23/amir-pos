@@ -13,3 +13,4 @@ export * from './dashboard-compare';
 export * from './return-window';
 export * from './inventory-report';
 export * from './fixed-costs';
+export * from './landing-cost-access';
