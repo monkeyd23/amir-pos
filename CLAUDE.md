@@ -377,8 +377,22 @@ Commissions page `GET /employees/commissions/days`, the month overview, cash flo
 
 The floor price (`finance/floor.ts`, arithmetic in `shared/src/fixed-costs.ts`)
 is landing cost + this month's commitment ÷ expected articles + variable cost
-per article, rounded UP to ₹5. It shows on the Finance > Floor Price page only:
-the shop asked for no floor guidance at the till (KAN-20 undid KAN-8).
+per article, rounded UP to ₹5. Since KAN-24 the till shows it again, per line,
+for the Owner and Manager (`pos/floor-guidance.ts`, `floorGap` in shared): green
+"₹X above floor" / "At floor price", amber "₹X below floor", judged on the
+line's final unit price after every discount, plus "Max X% off MRP"
+(`maxDiscountOnMrpPct`, rounded down so it never breaks the floor). Display only,
+no PIN, no block.
+It rides with `landingCost` (§7k) and follows the same rules.
+
+### 7k. Landing price at the till is Owner and Manager only (KAN-23)
+Each billing line shows "Landing ₹X" under its price for the Owner and the
+Manager. The SERVER decides (`canSeeLandingCost` in `shared/src/landing-cost-access.ts`):
+`/pos/lookup` and `/pos/products/search` leave `landingCost` off the payload for
+every other role. It is the Landing Price as entered (`landingPriceOf`, variant
+then article), never the purchase cost. Screen only: checkout sends barcodes and
+quantities, held bills are saved without it (resume fetches it again), and no
+bill prints it. The mobile POS catalog does not carry it.
 The product page shows it as pricing guidance under Landing Price (KAN-22,
 Owner and Manager, `GET /finance/floor-price/add-on`): the Floor Sale Price
 and a Suggested MRP = floor ÷ 0.90 rounded up to the rupee (`suggestedMrp`),

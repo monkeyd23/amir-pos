@@ -305,7 +305,10 @@
                 }
               </select>
             </div>
-            <div class="bg-surface-container rounded-xl overflow-hidden">
+            <!-- overflow-x-auto, not hidden: when a discounted line still makes the
+                 table wider than the till's pane, it scrolls instead of silently
+                 cutting off the Total and remove columns. -->
+            <div class="bg-surface-container rounded-xl overflow-x-auto">
               <table class="w-full text-left">
                 <thead>
                   <tr class="bg-surface-container-low/50">
@@ -382,25 +385,49 @@
                             </span>
                           }
                         </div>
-                        <div class="mt-1 flex items-center gap-2 text-[10px] font-mono text-on-surface-variant/70">
+                        <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] font-mono text-on-surface-variant/70">
                           @if (item.barcode) {
-                            <span class="inline-flex items-center gap-1">
+                            <span class="inline-flex items-baseline gap-1">
                               <span class="text-on-surface-variant/50">Code</span>
                               <span class="text-on-surface-variant">{{ item.barcode }}</span>
                             </span>
                           }
                           @if (item.sku && item.sku !== item.barcode) {
-                            <span class="text-outline-variant/40">·</span>
-                            <span class="inline-flex items-center gap-1">
+                            <span class="inline-flex items-baseline gap-1">
                               <span class="text-on-surface-variant/50">SKU</span>
                               <span class="text-on-surface-variant">{{ item.sku }}</span>
                             </span>
                           }
                           @if (item.brandName) {
-                            <span class="text-outline-variant/40">·</span>
                             <span class="text-primary/60 font-body">{{ item.brandName }}</span>
                           }
                         </div>
+                        <!--
+                          KAN-24: the line's final price against its Floor Sale
+                          Price (landing + this month's floor amount). Owner and
+                          manager only; display only, it never stops a sale.
+                        -->
+                        @if (getFloorGap(item); as g) {
+                          <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px]" data-testid="line-floor">
+                            <span class="font-mono text-on-surface-variant/70">Floor {{ formatCurrency(g.floor) }}</span>
+                            @if (g.maxOffMrpPct != null) {
+                              <span class="font-mono text-on-surface-variant/70" data-testid="line-max-off-mrp" title="The most you can take off the MRP and still stay at or above the floor price"><span class="whitespace-nowrap">Max {{ g.maxOffMrpPct | number: '1.0-1' }}%</span>{{ ' ' }}<span class="whitespace-nowrap">off MRP</span></span>
+                            }
+                            <span
+                              class="inline-flex items-center whitespace-nowrap rounded-md border px-1 py-0.5 font-semibold"
+                              [class]="g.standing === 'below'
+                                ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                                : 'bg-green-500/10 border-green-500/30 text-green-400'"
+                              [attr.data-standing]="g.standing"
+                            >
+                              @switch (g.standing) {
+                                @case ('above') { {{ formatCurrency(g.difference) }} above floor }
+                                @case ('at') { At floor price }
+                                @case ('below') { {{ formatCurrency(g.difference) }} below floor }
+                              }
+                            </span>
+                          </div>
+                        }
                         @if (item.offer) {
                           <!-- flex-wrap: the article cell is narrow, so the
                                offer text and the upsell each take their own
@@ -498,6 +525,12 @@
                           </div>
                         }
                         <div class="text-sm text-on-surface-variant">{{ formatCurrency(item.unitPrice) }}</div>
+                        <!-- KAN-23: landing price, owner and manager only, screen only. -->
+                        @if (item.landingCost != null) {
+                          <div class="mt-0.5 whitespace-nowrap text-[10px] leading-tight text-on-surface-variant/60" data-testid="line-landing" title="Landing price (only you can see this, it is never printed)">
+                            Landing {{ formatCurrency(item.landingCost) }}
+                          </div>
+                        }
                       </td>
                       <!--
                         Per-line effective discount % (display only) + a

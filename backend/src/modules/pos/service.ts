@@ -24,7 +24,7 @@ import {
   verifyExchangeOverrideGrant,
 } from '../../services/exchange-override';
 import { snapshotMrp, tagMrp } from './tag-mrp';
-import { formatDdMmYyyy } from '@clothing-erp/shared';
+import { canSeeLandingCost, formatDdMmYyyy } from '@clothing-erp/shared';
 import { resolveReturnReason } from './return-reason';
 import { pointsExpiryDate } from '../loyalty/expiry';
 import { markBasketsBilled } from '../floor-baskets/service';
@@ -35,8 +35,10 @@ import {
   SHIFT_CUTOFF_HOUR,
 } from '../../utils/business-date';
 import { liveHoldsForVariant, paidUnfulfilledClaims } from '../shop/availability';
+import { floorAddOnFor, lineFloor } from './floor-guidance';
 import {
   landedUnitCost,
+  landingPriceOf,
   nonClearanceChargePrice as sharedNonClearanceChargePrice,
   PricedVariant,
 } from './pricing';
@@ -1756,7 +1758,7 @@ export class PosService {
     return created.id;
   }
 
-  async lookupBarcode(code: string, branchId: number) {
+  async lookupBarcode(code: string, branchId: number, role?: string) {
     const include = {
       product: {
         include: {
@@ -1873,6 +1875,13 @@ export class PosService {
       clearance: isClearance,
       /** Null when the website has no interest in this stock. */
       onlineClaim,
+      // KAN-23: the Landing Price, for the Owner and Manager only. Left off the
+      // payload entirely for anyone else, never just blanked. KAN-24: the line's
+      // floor rides with it, for the same people.
+      ...(canSeeLandingCost(role) && {
+        landingCost: landingPriceOf(variant),
+        floorPrice: lineFloor(landingPriceOf(variant), await floorAddOnFor(role, branchId), isClearance),
+      }),
     };
   }
 
@@ -1927,7 +1936,7 @@ export class PosService {
     return sharedNonClearanceChargePrice(variant);
   }
 
-  async searchProducts(query: string, branchId: number) {
+  async searchProducts(query: string, branchId: number, role?: string) {
     const variants = await prisma.productVariant.findMany({
       where: {
         isActive: true,
@@ -1956,6 +1965,7 @@ export class PosService {
       where: { variantId: { in: variantIds }, branchId },
     });
     const stockMap = new Map(inventories.map((i) => [i.variantId, i.quantity]));
+    const addOn = await floorAddOnFor(role, branchId);
 
     return variants.map((v) => {
       // §2.4 — clearance variants price at the fixed clearancePrice and the POS
@@ -1989,6 +1999,10 @@ export class PosService {
           isClearance ? Number(v.clearancePrice) : this.nonClearanceChargePrice(v)
         ),
         stock: stockMap.get(v.id) ?? 0,
+        ...(canSeeLandingCost(role) && {
+          landingCost: landingPriceOf(v),
+          floorPrice: lineFloor(landingPriceOf(v), addOn, isClearance),
+        }),
       };
     });
   }
