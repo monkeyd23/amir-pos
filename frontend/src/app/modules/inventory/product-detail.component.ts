@@ -99,7 +99,7 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
 
   // Inline per-variant price override editor
   editingVariantId: number | null = null;
-  editValues = { mrpOverride: null as number | null, priceOverride: null as number | null };
+  editValues = { size: '', mrpOverride: null as number | null, priceOverride: null as number | null };
   savingEdit = false;
 
   constructor(
@@ -272,12 +272,13 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
     });
   }
 
-  /** Open the inline editor for a variant's MRP / Sale Price overrides.
-   *  Pre-fills with the current per-variant overrides (null = "inherit from
-   *  product", shown as an empty input). */
+  /** Open the inline editor for a variant's size (KAN-25) and its MRP / Sale
+   *  Price overrides. Pre-fills with the current values (null override =
+   *  "inherit from product", shown as an empty input). */
   startEditPrice(variant: Variant): void {
     this.editingVariantId = variant.id;
     this.editValues = {
+      size: variant.size ?? '',
       mrpOverride: variant.mrpOverride != null ? Number(variant.mrpOverride) : null,
       priceOverride: variant.priceOverride != null ? Number(variant.priceOverride) : null,
     };
@@ -297,7 +298,16 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
     const toNumOrNull = (v: number | null): number | null =>
       v === null || (v as unknown as string) === '' ? null : Number(v);
 
+    // KAN-25: the size goes along only when it actually changed. The SKU and
+    // barcode stay as they are, since tags carrying them are already printed.
+    const size = (this.editValues.size ?? '').trim();
+    if (!size) {
+      this.savingEdit = false;
+      this.notify.error('Size cannot be empty');
+      return;
+    }
     const body = {
+      ...(size !== variant.size && { size }),
       mrpOverride: toNumOrNull(this.editValues.mrpOverride),
       priceOverride: toNumOrNull(this.editValues.priceOverride),
     };
@@ -307,14 +317,14 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: () => {
-          this.notify.success('Prices updated');
+          this.notify.success(body.size ? `Updated: size is now ${body.size}` : 'Prices updated');
           this.editingVariantId = null;
           this.savingEdit = false;
           this.loadProduct(String(this.product!.id));
         },
         error: (err) => {
           this.savingEdit = false;
-          this.notify.error(err?.error?.error || 'Failed to update prices');
+          this.notify.error(err?.error?.error || 'Failed to update this size');
         },
       });
   }
