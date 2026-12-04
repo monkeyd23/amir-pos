@@ -1,6 +1,7 @@
 import prisma from '../../config/database';
 import { AppError } from '../../middleware/errorHandler';
 import { normaliseArticleCode } from './article-code';
+import { recordAudit } from '../../services/audit';
 import { slugify, generateSKU, nextBarcodes, getPagination, buildPaginationMeta } from '../../utils/helpers';
 import { hsnForCategory } from '../../utils/tax';
 import { MovementType } from '@prisma/client';
@@ -555,7 +556,7 @@ export const updateVariant = async (productId: number, variantId: number, data: 
   costOverride?: number | null;
   landingOverride?: number | null;
   isActive?: boolean;
-}) => {
+}, actor?: { userId: number; branchId?: number }) => {
   const variant = await prisma.productVariant.findFirst({
     where: { id: variantId, productId },
   });
@@ -564,10 +565,45 @@ export const updateVariant = async (productId: number, variantId: number, data: 
     throw new AppError('Variant not found', 404);
   }
 
+  // KAN-25: a size (or colour) can be corrected on an existing variant. Its
+  // SKU and barcode stay as they are: tags carrying them are already printed
+  // and the till still scans them. Two variants of one article may not end up
+  // with the same size and colour (compared as the bulk-add does, ignoring case).
+  const size = data.size !== undefined ? data.size.trim() : undefined;
+  const color = data.color !== undefined ? data.color.trim() : undefined;
+  if (size === '') throw new AppError('Size cannot be empty', 400);
+  if (color === '') throw new AppError('Color cannot be empty', 400);
+  const nextSize = size ?? variant.size;
+  const nextColor = color ?? variant.color;
+  const renamed = nextSize !== variant.size || nextColor !== variant.color;
+  if (renamed) {
+    const siblings = await prisma.productVariant.findMany({
+      where: { productId, id: { not: variantId } },
+      select: { size: true, color: true },
+    });
+    const clash = siblings.some(
+      (v) => v.size.toLowerCase() === nextSize.toLowerCase() && v.color.toLowerCase() === nextColor.toLowerCase()
+    );
+    if (clash) {
+      throw new AppError(`This article already has size ${nextSize} in ${nextColor}`, 409);
+    }
+  }
+
   const updated = await prisma.productVariant.update({
     where: { id: variantId },
-    data,
+    data: { ...data, ...(size !== undefined && { size }), ...(color !== undefined && { color }) },
   });
+
+  if (renamed) {
+    await recordAudit(prisma, {
+      action: 'product.variant_renamed',
+      entityType: 'product_variant',
+      entityId: variantId,
+      userId: actor?.userId,
+      branchId: actor?.branchId,
+      data: { productId, sku: variant.sku, from: { size: variant.size, color: variant.color }, to: { size: nextSize, color: nextColor } },
+    });
+  }
 
   return updated;
 };

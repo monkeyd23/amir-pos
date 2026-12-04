@@ -80,6 +80,7 @@ export const updateVariant = async (req: AuthRequest, res: Response, next: NextF
       parseInt(req.params.id, 10),
       parseInt(req.params.variantId, 10),
       req.body,
+      { userId: req.user!.userId, branchId: req.user!.branchId },
     );
     res.json({ success: true, data: variant });
   } catch (error) {
