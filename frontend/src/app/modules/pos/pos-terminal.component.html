@@ -410,6 +410,9 @@
                         @if (getFloorGap(item); as g) {
                           <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px]" data-testid="line-floor">
                             <span class="font-mono text-on-surface-variant/70">Floor {{ formatCurrency(g.floor) }}</span>
+                            @if (g.maxOffMrpPct != null) {
+                              <span class="font-mono text-on-surface-variant/70" data-testid="line-max-off-mrp" title="The most you can take off the MRP and still stay at or above the floor price"><span class="whitespace-nowrap">Max {{ g.maxOffMrpPct | number: '1.0-1' }}%</span>{{ ' ' }}<span class="whitespace-nowrap">off MRP</span></span>
+                            }
                             <span
                               class="inline-flex items-center whitespace-nowrap rounded-md border px-1 py-0.5 font-semibold"
                               [class]="g.standing === 'below'

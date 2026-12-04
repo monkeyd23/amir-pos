@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { floorGap } from '@clothing-erp/shared';
+import { floorGap, maxDiscountOnMrpPct } from '@clothing-erp/shared';
 import app from '../../../app';
 import { prismaMock, testUsers, authHeader } from '../../../__tests__/setup';
 import { lineFloor } from '../floor-guidance';
@@ -41,6 +41,26 @@ describe('floor indicator at the till (KAN-24)', () => {
     expect(lineFloor(750, 450, true)).toBeNull();
     expect(lineFloor(null, 450, false)).toBeNull();
     expect(lineFloor(750, null, false)).toBeNull();
+  });
+
+  describe('maximum discount on the MRP', () => {
+    it('is the most that still keeps the floor, never rounded up', () => {
+      // MRP 1,334 over a 1,200 floor: 10.04% exactly, shown as 10.0%.
+      expect(maxDiscountOnMrpPct(1334, 1200)).toBe(10);
+      // MRP 1,500 over 1,200: exactly 20%.
+      expect(maxDiscountOnMrpPct(1500, 1200)).toBe(20);
+      // 5,200 over 3,450: 33.65% shown as 33.6%, and 33.6% off keeps the floor.
+      const pct = maxDiscountOnMrpPct(5200, 3450)!;
+      expect(pct).toBe(33.6);
+      expect(5200 * (1 - pct / 100)).toBeGreaterThanOrEqual(3450);
+    });
+
+    it('is 0 when the MRP is at or under the floor, nothing without an MRP', () => {
+      expect(maxDiscountOnMrpPct(1200, 1200)).toBe(0);
+      expect(maxDiscountOnMrpPct(720, 850)).toBe(0);
+      expect(maxDiscountOnMrpPct(null, 850)).toBeNull();
+      expect(maxDiscountOnMrpPct(0, 850)).toBeNull();
+    });
   });
 
   describe('on a scan', () => {

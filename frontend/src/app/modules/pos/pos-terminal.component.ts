@@ -1,7 +1,7 @@
 import { Component, OnInit, OnDestroy, ViewChild, ElementRef, AfterViewInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { FloorGap, RETURN_REASONS, canSeeLandingCost, floorGap, formatIstDate, returnWindowClosedMessage } from '@clothing-erp/shared';
+import { FloorGap, RETURN_REASONS, canSeeLandingCost, floorGap, formatIstDate, maxDiscountOnMrpPct, returnWindowClosedMessage } from '@clothing-erp/shared';
 import { RouterModule, Router, ActivatedRoute } from '@angular/router';
 import { Subject, debounceTime, distinctUntilChanged, forkJoin, takeUntil, switchMap, of } from 'rxjs';
 import { ApiService } from '../../core/services/api.service';
@@ -2299,10 +2299,15 @@ export class PosTerminalComponent implements OnInit, OnDestroy, AfterViewInit {
    * its floor. Null when the line has no floor. Display only: nothing here
    * gates checkout.
    */
-  getFloorGap(item: CartItem): (FloorGap & { floor: number }) | null {
+  getFloorGap(item: CartItem): (FloorGap & { floor: number; maxOffMrpPct: number | null }) | null {
     if (item.floorPrice == null || item.quantity <= 0) return null;
     const finalUnit = Math.round((this.getLineTotal(item) / item.quantity) * 100) / 100;
-    return { ...floorGap(finalUnit, item.floorPrice), floor: item.floorPrice };
+    return {
+      ...floorGap(finalUnit, item.floorPrice),
+      floor: item.floorPrice,
+      // The most off the tag MRP that still keeps the floor (Aamir, KAN-24).
+      maxOffMrpPct: maxDiscountOnMrpPct(item.mrp, item.floorPrice),
+    };
   }
 
   /** KAN-23: whether this login sees landing prices at the till. The server

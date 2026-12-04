@@ -380,7 +380,9 @@ is landing cost + this month's commitment ÷ expected articles + variable cost
 per article, rounded UP to ₹5. Since KAN-24 the till shows it again, per line,
 for the Owner and Manager (`pos/floor-guidance.ts`, `floorGap` in shared): green
 "₹X above floor" / "At floor price", amber "₹X below floor", judged on the
-line's final unit price after every discount. Display only, no PIN, no block.
+line's final unit price after every discount, plus "Max X% off MRP"
+(`maxDiscountOnMrpPct`, rounded down so it never breaks the floor). Display only,
+no PIN, no block.
 It rides with `landingCost` (§7k) and follows the same rules.
 
 ### 7k. Landing price at the till is Owner and Manager only (KAN-23)
