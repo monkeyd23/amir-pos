@@ -382,22 +382,20 @@
                             </span>
                           }
                         </div>
-                        <div class="mt-1 flex items-center gap-2 text-[10px] font-mono text-on-surface-variant/70">
+                        <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] font-mono text-on-surface-variant/70">
                           @if (item.barcode) {
-                            <span class="inline-flex items-center gap-1">
+                            <span class="inline-flex items-baseline gap-1">
                               <span class="text-on-surface-variant/50">Code</span>
                               <span class="text-on-surface-variant">{{ item.barcode }}</span>
                             </span>
                           }
                           @if (item.sku && item.sku !== item.barcode) {
-                            <span class="text-outline-variant/40">·</span>
-                            <span class="inline-flex items-center gap-1">
+                            <span class="inline-flex items-baseline gap-1">
                               <span class="text-on-surface-variant/50">SKU</span>
                               <span class="text-on-surface-variant">{{ item.sku }}</span>
                             </span>
                           }
                           @if (item.brandName) {
-                            <span class="text-outline-variant/40">·</span>
                             <span class="text-primary/60 font-body">{{ item.brandName }}</span>
                           }
                         </div>
@@ -498,6 +496,12 @@
                           </div>
                         }
                         <div class="text-sm text-on-surface-variant">{{ formatCurrency(item.unitPrice) }}</div>
+                        <!-- KAN-23: landing price, owner and manager only, screen only. -->
+                        @if (item.landingCost != null) {
+                          <div class="mt-0.5 whitespace-nowrap text-[10px] leading-tight text-on-surface-variant/60" data-testid="line-landing" title="Landing price (only you can see this, it is never printed)">
+                            Landing {{ formatCurrency(item.landingCost) }}
+                          </div>
+                        }
                       </td>
                       <!--
                         Per-line effective discount % (display only) + a

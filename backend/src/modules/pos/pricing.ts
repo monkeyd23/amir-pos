@@ -88,3 +88,15 @@ export function landedUnitCost(v: CostedVariant): number | null {
   const n = raw == null ? 0 : Number(raw);
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
 }
+
+/**
+ * The Landing Price as entered on the SKU, variant first then the article.
+ * Unlike `landedUnitCost` it never falls back to the purchase cost: the till
+ * shows "Landing" and must not pass a purchase price off as one (KAN-23).
+ * Null when none was entered.
+ */
+export function landingPriceOf(v: CostedVariant): number | null {
+  const raw = v.landingOverride ?? v.product.landingPrice;
+  const n = raw == null ? 0 : Number(raw);
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
+}
