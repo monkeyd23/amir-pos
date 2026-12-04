@@ -35,6 +35,7 @@ import {
   SHIFT_CUTOFF_HOUR,
 } from '../../utils/business-date';
 import { liveHoldsForVariant, paidUnfulfilledClaims } from '../shop/availability';
+import { floorAddOnFor, lineFloor } from './floor-guidance';
 import {
   landedUnitCost,
   landingPriceOf,
@@ -1875,8 +1876,12 @@ export class PosService {
       /** Null when the website has no interest in this stock. */
       onlineClaim,
       // KAN-23: the Landing Price, for the Owner and Manager only. Left off the
-      // payload entirely for anyone else, never just blanked.
-      ...(canSeeLandingCost(role) && { landingCost: landingPriceOf(variant) }),
+      // payload entirely for anyone else, never just blanked. KAN-24: the line's
+      // floor rides with it, for the same people.
+      ...(canSeeLandingCost(role) && {
+        landingCost: landingPriceOf(variant),
+        floorPrice: lineFloor(landingPriceOf(variant), await floorAddOnFor(role, branchId), isClearance),
+      }),
     };
   }
 
@@ -1960,6 +1965,7 @@ export class PosService {
       where: { variantId: { in: variantIds }, branchId },
     });
     const stockMap = new Map(inventories.map((i) => [i.variantId, i.quantity]));
+    const addOn = await floorAddOnFor(role, branchId);
 
     return variants.map((v) => {
       // §2.4 — clearance variants price at the fixed clearancePrice and the POS
@@ -1993,7 +1999,10 @@ export class PosService {
           isClearance ? Number(v.clearancePrice) : this.nonClearanceChargePrice(v)
         ),
         stock: stockMap.get(v.id) ?? 0,
-        ...(canSeeLandingCost(role) && { landingCost: landingPriceOf(v) }),
+        ...(canSeeLandingCost(role) && {
+          landingCost: landingPriceOf(v),
+          floorPrice: lineFloor(landingPriceOf(v), addOn, isClearance),
+        }),
       };
     });
   }

@@ -14,3 +14,4 @@ export * from './return-window';
 export * from './inventory-report';
 export * from './fixed-costs';
 export * from './landing-cost-access';
+export * from './floor-indicator';

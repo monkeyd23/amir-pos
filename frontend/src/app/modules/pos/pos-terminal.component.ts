@@ -1,7 +1,7 @@
 import { Component, OnInit, OnDestroy, ViewChild, ElementRef, AfterViewInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RETURN_REASONS, canSeeLandingCost, formatIstDate, returnWindowClosedMessage } from '@clothing-erp/shared';
+import { FloorGap, RETURN_REASONS, canSeeLandingCost, floorGap, formatIstDate, maxDiscountOnMrpPct, returnWindowClosedMessage } from '@clothing-erp/shared';
 import { RouterModule, Router, ActivatedRoute } from '@angular/router';
 import { Subject, debounceTime, distinctUntilChanged, forkJoin, takeUntil, switchMap, of } from 'rxjs';
 import { ApiService } from '../../core/services/api.service';
@@ -58,6 +58,8 @@ interface ProductVariant {
   clearance?: boolean;
   /** KAN-23: the Landing Price, sent only to Owner and Manager logins. */
   landingCost?: number | null;
+  /** KAN-24: the line's Floor Sale Price, same logins only. */
+  floorPrice?: number | null;
   // nested fields (from other endpoints)
   product?: {
     id: number;
@@ -93,6 +95,9 @@ interface CartItem {
   /** KAN-23: the Landing Price, for the Owner and Manager only. Screen only:
    *  never sent with the sale, dropped from held bills, never printed. */
   landingCost?: number | null;
+  /** KAN-24: landing + this month's floor amount, rounded up to ₹5. Same
+   *  people, same rules as `landingCost`. */
+  floorPrice?: number | null;
   maxStock: number;
   // Offer state (refreshed via /pos/cart/evaluate)
   offer?: CartOffer | null;
@@ -1309,6 +1314,7 @@ export class PosTerminalComponent implements OnInit, OnDestroy, AfterViewInit {
         // the endpoint didn't send an MRP (then that line simply shows no saving).
         mrp: variant.mrp ?? variant.price,
         landingCost: variant.landingCost ?? null,
+        floorPrice: variant.floorPrice ?? null,
         // Oversold lines aren't limited by on-hand stock (topped up on checkout).
         maxStock: oversold ? Number.MAX_SAFE_INTEGER : stock,
         oversold,
@@ -2207,7 +2213,7 @@ export class PosTerminalComponent implements OnInit, OnDestroy, AfterViewInit {
     return {
       // KAN-23: a held bill can be resumed by any login, so it must not carry
       // landing cost; `refreshLandingCosts` puts it back on resume.
-      cart: this.cart.map(({ landingCost, ...line }) => line),
+      cart: this.cart.map(({ landingCost, floorPrice, ...line }) => line),
       customerId: this.customerId,
       selectedCustomer: this.selectedCustomer,
       defaultAgentId: this.defaultAgentId,
@@ -2287,6 +2293,23 @@ export class PosTerminalComponent implements OnInit, OnDestroy, AfterViewInit {
     });
   }
 
+  /**
+   * KAN-24: how the line's final unit price (after its own discounts and its
+   * share of every bill discount, as checkout apportions them) sits against
+   * its floor. Null when the line has no floor. Display only: nothing here
+   * gates checkout.
+   */
+  getFloorGap(item: CartItem): (FloorGap & { floor: number; maxOffMrpPct: number | null }) | null {
+    if (item.floorPrice == null || item.quantity <= 0) return null;
+    const finalUnit = Math.round((this.getLineTotal(item) / item.quantity) * 100) / 100;
+    return {
+      ...floorGap(finalUnit, item.floorPrice),
+      floor: item.floorPrice,
+      // The most off the tag MRP that still keeps the floor (Aamir, KAN-24).
+      maxOffMrpPct: maxDiscountOnMrpPct(item.mrp, item.floorPrice),
+    };
+  }
+
   /** KAN-23: whether this login sees landing prices at the till. The server
    *  applies the same rule, so this only decides what the screen asks for. */
   get showsLandingCost(): boolean {
@@ -2298,13 +2321,15 @@ export class PosTerminalComponent implements OnInit, OnDestroy, AfterViewInit {
   private refreshLandingCosts(): void {
     if (!this.showsLandingCost || this.isOffline) return;
     for (const item of this.cart) {
-      if (item.landingCost != null || !item.barcode) continue;
+      if ((item.landingCost != null && item.floorPrice != null) || !item.barcode) continue;
       this.api
         .get<ApiResponse<ProductVariant>>(`/pos/lookup/${encodeURIComponent(item.barcode)}`)
         .pipe(takeUntil(this.destroy$))
         .subscribe({
           next: (res) => {
-            if (res.data?.variantId === item.variantId) item.landingCost = res.data.landingCost ?? null;
+            if (res.data?.variantId !== item.variantId) return;
+            item.landingCost = res.data.landingCost ?? null;
+            item.floorPrice = res.data.floorPrice ?? null;
           },
           error: () => {},
         });
