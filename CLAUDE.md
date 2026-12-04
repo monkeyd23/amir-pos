@@ -384,6 +384,10 @@ line's final unit price after every discount, plus "Max X% off MRP"
 (`maxDiscountOnMrpPct`, rounded down so it never breaks the floor). Display only,
 no PIN, no block.
 It rides with `landingCost` (§7k) and follows the same rules.
+The product page shows it as pricing guidance under Landing Price (KAN-22,
+Owner and Manager, `GET /finance/floor-price/add-on`): the Floor Sale Price
+and a Suggested MRP = floor ÷ 0.90 rounded up to the rupee (`suggestedMrp`),
+so the usual 10% discount still reaches the floor. Display only.
 
 ### 7k. Landing price at the till is Owner and Manager only (KAN-23)
 Each billing line shows "Landing ₹X" under its price for the Owner and the

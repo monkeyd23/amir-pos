@@ -3,7 +3,7 @@ import { AuthRequest, authenticate, authorize } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
 import { istThisMonth } from '../../utils/ist';
 import { cashFlow, cashFlowConfig, cashPositionHistory, recordCashPosition, saveCashFlowConfig } from './cash-flow';
-import { floorPriceConfig, floorPriceList, saveFloorPriceConfig } from './floor';
+import { currentFloorAddOn, floorPriceConfig, floorPriceList, saveFloorPriceConfig } from './floor';
 import { monthOverview } from './overview';
 import { createRecurring, getRecurring, listRecurring, reviseRecurring, updateRecurring } from './recurring';
 import {
@@ -66,6 +66,9 @@ router.get('/floor-price', canRead, validate(floorListSchema), handle((req) =>
     limit: req.query.limit ? Number(req.query.limit) : undefined,
   })
 ));
+// KAN-22: just the add-on, for the product page's pricing guidance (static
+// path, so it sits before nothing parameterised but stays next to its kin).
+router.get('/floor-price/add-on', canRead, handle((req) => currentFloorAddOn(req.user!.branchId)));
 router.get('/floor-price/config', canRead, handle(() => floorPriceConfig()));
 router.put('/floor-price/config', ownerOnly, validate(floorConfigSchema), handle((req) => saveFloorPriceConfig(req.body)));
 
