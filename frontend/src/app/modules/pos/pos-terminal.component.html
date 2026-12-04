@@ -305,7 +305,10 @@
                 }
               </select>
             </div>
-            <div class="bg-surface-container rounded-xl overflow-hidden">
+            <!-- overflow-x-auto, not hidden: when a discounted line still makes the
+                 table wider than the till's pane, it scrolls instead of silently
+                 cutting off the Total and remove columns. -->
+            <div class="bg-surface-container rounded-xl overflow-x-auto">
               <table class="w-full text-left">
                 <thead>
                   <tr class="bg-surface-container-low/50">
