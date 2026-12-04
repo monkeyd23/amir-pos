@@ -94,6 +94,8 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
   // Only owner/manager may override prices (matches the backend authz on
   // PUT /products/:id/variants/:variantId).
   canEditPrices = false;
+  /** KAN-26: switching a switched-off article back on. */
+  reactivating = false;
 
   // Inline per-variant price override editor
   editingVariantId: number | null = null;
@@ -136,6 +138,26 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
+  }
+
+  /** KAN-26: bring a switched-off article back into the catalogue. */
+  switchBackOn(): void {
+    if (!this.product || this.reactivating) return;
+    this.reactivating = true;
+    this.api
+      .put<ApiResponse<any>>(`/products/${this.product.id}`, { isActive: true })
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: () => {
+          this.reactivating = false;
+          this.notify.success('Switched back on');
+          this.loadProduct(String(this.product!.id));
+        },
+        error: (err) => {
+          this.reactivating = false;
+          this.notify.error(err?.error?.error || 'Could not switch it back on');
+        },
+      });
   }
 
   private loadProduct(id: string): void {

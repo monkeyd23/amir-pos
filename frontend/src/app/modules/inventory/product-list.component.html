@@ -105,6 +105,13 @@
               <!-- Product Name -->
               <td class="px-4 py-4">
                 <span class="block text-sm font-semibold text-on-surface">{{ product.name }}</span>
+                @if (product.isActive === false) {
+                  <!-- KAN-26: switched off but still on the shelf, so it stays listed. -->
+                  <span class="mt-1 inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300" data-testid="switched-off" title="This article was switched off but still has stock. Open it to switch it back on.">
+                    <span class="material-symbols-outlined text-[12px]">visibility_off</span>
+                    Switched off · still in stock
+                  </span>
+                }
                 @if (product.articleCode || brandAndCategory(product)) {
                   <span class="mt-0.5 block text-xs text-on-surface-variant">
                     @if (product.articleCode) {

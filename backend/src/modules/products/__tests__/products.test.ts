@@ -172,6 +172,27 @@ describe('Products Module', () => {
   });
 
   // ─── GET /?inStock=true (KAN-14: hide sold-out articles) ─────
+  describe('GET / (switched-off articles with stock, KAN-26)', () => {
+    it('lists a switched-off article while it still has stock at this branch', async () => {
+      prismaMock.product.findMany.mockResolvedValue([]);
+      prismaMock.product.count.mockResolvedValue(0);
+
+      const res = await request(app).get(BASE).set('Authorization', authHeader(testUsers.cashier));
+
+      expect(res.status).toBe(200);
+      const { where } = prismaMock.product.findMany.mock.calls[0][0] as any;
+      expect(where).not.toHaveProperty('isActive');
+      expect(where.AND).toEqual([
+        {
+          OR: [
+            { isActive: true },
+            { variants: { some: { isActive: true, inventory: { some: { branchId: 1, quantity: { gt: 0 } } } } } },
+          ],
+        },
+      ]);
+    });
+  });
+
   describe('GET / (search by brand, KAN-26)', () => {
     it('matches the brand name, so "SANA" finds articles named only by a design code', async () => {
       prismaMock.product.findMany.mockResolvedValue([]);
@@ -516,6 +537,7 @@ describe('Products Module', () => {
   describe('DELETE /:id (soft delete)', () => {
     it('should soft-delete (deactivate) a product', async () => {
       prismaMock.product.findUnique.mockResolvedValue(fakeProduct);
+      prismaMock.inventory.aggregate.mockResolvedValue({ _sum: { quantity: null } });
       prismaMock.product.update.mockResolvedValue({ ...fakeProduct, isActive: false });
 
       const res = await request(app)
@@ -525,6 +547,19 @@ describe('Products Module', () => {
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(res.body.message).toMatch(/deactivated/i);
+    });
+
+    it('refuses while the article still has stock, so it never vanishes from Inventory (KAN-26)', async () => {
+      prismaMock.product.findUnique.mockResolvedValue(fakeProduct);
+      prismaMock.inventory.aggregate.mockResolvedValue({ _sum: { quantity: 3 } });
+
+      const res = await request(app)
+        .delete(`${BASE}/1`)
+        .set('Authorization', authHeader(testUsers.owner));
+
+      expect(res.status).toBe(409);
+      expect(res.body.error).toBe('This article still has 3 pieces in stock. Adjust its stock to 0 first, then delete it.');
+      expect(prismaMock.product.update).not.toHaveBeenCalled();
     });
 
     it('should return 404 for non-existent product', async () => {
