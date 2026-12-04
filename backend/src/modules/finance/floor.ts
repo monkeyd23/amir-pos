@@ -94,7 +94,9 @@ export async function floorPriceList(
     FROM product_variants v
     JOIN products p ON p.id = v."productId"
     LEFT JOIN inventory i ON i."variantId" = v.id AND i."branchId" = ${branchId}
-    WHERE v."isActive" = true AND p."isActive" = true
+    WHERE v."isActive" = true
+      -- KAN-26: a switched-off article is still graded while it has stock here.
+      AND (p."isActive" = true OR COALESCE(i.quantity, 0) > 0)
       AND (${search}::text IS NULL OR p.name ILIKE ${search} OR v.sku ILIKE ${search} OR v.barcode ILIKE ${search} OR p."articleCode" ILIKE ${search})
     ORDER BY COALESCE(i.quantity, 0) > 0 DESC, p.name, v.size, v.color`;
 

@@ -172,6 +172,62 @@ describe('Products Module', () => {
   });
 
   // ─── GET /?inStock=true (KAN-14: hide sold-out articles) ─────
+  describe('GET / (switched-off articles with stock, KAN-26)', () => {
+    it('lists a switched-off article while it still has stock at this branch', async () => {
+      prismaMock.product.findMany.mockResolvedValue([]);
+      prismaMock.product.count.mockResolvedValue(0);
+
+      const res = await request(app).get(BASE).set('Authorization', authHeader(testUsers.cashier));
+
+      expect(res.status).toBe(200);
+      const { where } = prismaMock.product.findMany.mock.calls[0][0] as any;
+      expect(where).not.toHaveProperty('isActive');
+      expect(where.AND).toEqual([
+        {
+          OR: [
+            { isActive: true },
+            { variants: { some: { isActive: true, inventory: { some: { branchId: 1, quantity: { gt: 0 } } } } } },
+          ],
+        },
+      ]);
+    });
+  });
+
+  describe('GET /valuation (switched-off stock counts, KAN-26)', () => {
+    it("counts a switched-off article's pieces in the stock value", async () => {
+      prismaMock.productVariant.findMany.mockResolvedValue([
+        { priceOverride: 1000, landingOverride: 600, product: { basePrice: 1000, landingPrice: 600, costPrice: 500 }, inventory: [{ quantity: 2 }] },
+        { priceOverride: null, landingOverride: null, product: { basePrice: 500, landingPrice: null, costPrice: 300 }, inventory: [{ quantity: 1 }] },
+      ]);
+
+      const res = await request(app).get(`${BASE}/valuation`).set('Authorization', authHeader(testUsers.owner));
+
+      expect(res.status).toBe(200);
+      // No product.isActive filter: the shelf decides, not the switch.
+      expect(prismaMock.productVariant.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { isActive: true } }));
+      expect(res.body.data).toEqual({ totalSaleValue: 2500, totalPurchaseValue: 1500, totalUnits: 3 });
+    });
+  });
+
+  describe('GET / (search by brand, KAN-26)', () => {
+    it('matches the brand name, so "SANA" finds articles named only by a design code', async () => {
+      prismaMock.product.findMany.mockResolvedValue([]);
+      prismaMock.product.count.mockResolvedValue(0);
+
+      const res = await request(app)
+        .get(`${BASE}?search=SANA&inStock=true`)
+        .set('Authorization', authHeader(testUsers.cashier));
+
+      expect(res.status).toBe(200);
+      const { where } = (prismaMock.product.findMany.mock.calls[0][0] as any);
+      expect(where.OR).toEqual(
+        expect.arrayContaining([{ brand: { name: { contains: 'SANA', mode: 'insensitive' } } }])
+      );
+      // The in-stock filter still applies alongside the search.
+      expect(where.variants.some.inventory).toEqual({ some: { branchId: 1, quantity: { gt: 0 } } });
+    });
+  });
+
   describe('GET / (inStock filter)', () => {
     const inStockAtBranch1 = {
       some: {
@@ -497,6 +553,7 @@ describe('Products Module', () => {
   describe('DELETE /:id (soft delete)', () => {
     it('should soft-delete (deactivate) a product', async () => {
       prismaMock.product.findUnique.mockResolvedValue(fakeProduct);
+      prismaMock.inventory.aggregate.mockResolvedValue({ _sum: { quantity: null } });
       prismaMock.product.update.mockResolvedValue({ ...fakeProduct, isActive: false });
 
       const res = await request(app)
@@ -506,6 +563,19 @@ describe('Products Module', () => {
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(res.body.message).toMatch(/deactivated/i);
+    });
+
+    it('refuses while the article still has stock, so it never vanishes from Inventory (KAN-26)', async () => {
+      prismaMock.product.findUnique.mockResolvedValue(fakeProduct);
+      prismaMock.inventory.aggregate.mockResolvedValue({ _sum: { quantity: 3 } });
+
+      const res = await request(app)
+        .delete(`${BASE}/1`)
+        .set('Authorization', authHeader(testUsers.owner));
+
+      expect(res.status).toBe(409);
+      expect(res.body.error).toBe('This article still has 3 pieces in stock. Adjust its stock to 0 first, then delete it.');
+      expect(prismaMock.product.update).not.toHaveBeenCalled();
     });
 
     it('should return 404 for non-existent product', async () => {

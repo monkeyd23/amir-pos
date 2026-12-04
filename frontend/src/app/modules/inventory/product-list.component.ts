@@ -13,6 +13,8 @@ import { EmptyStateComponent } from '../../shared/empty-state/empty-state.compon
 interface Product {
   id: number;
   name: string;
+  /** False on a switched-off article, listed only because it still has stock (KAN-26). */
+  isActive?: boolean;
   slug?: string;
   mrp?: number | string | null;
   basePrice: number;
@@ -296,7 +298,8 @@ export class ProductListComponent implements OnInit, OnDestroy {
           this.notification.success('Product deleted');
           this.loadProducts();
         },
-        error: () => this.notification.error('Failed to delete product'),
+        // KAN-26: the server refuses while the article still has stock and says why.
+        error: (err) => this.notification.error(err?.error?.error || 'Failed to delete product'),
       });
   }
 

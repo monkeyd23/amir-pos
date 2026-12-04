@@ -68,6 +68,8 @@ export const materialiseVariantPrices = (
  * rolled up to the product, rather than inventing a second threshold.
  *
  * `inStock=true` drops products with nothing on hand at `branchId` (KAN-14).
+ * Switched-off products are listed only while they still have stock here
+ * (KAN-26), so nothing on the shelf ever disappears from Inventory.
  * It is applied in the query, not to the page afterwards, so the paging and
  * the total count only ever see the products that are actually shown. A
  * product qualifies when one of its listed variants has a piece here, which is
@@ -76,7 +78,19 @@ export const materialiseVariantPrices = (
 export const listProducts = async (query: ListProductsQuery, branchId: number) => {
   const { page, limit, skip } = getPagination(query);
 
-  const where: any = { isActive: true };
+  // KAN-26: an article with stock is never hidden. A switched-off article
+  // (the Delete action only switches it off) stays listed while any of its
+  // live variants still has a piece at this branch, flagged by `isActive`.
+  const where: any = {
+    AND: [
+      {
+        OR: [
+          { isActive: true },
+          { variants: { some: { isActive: true, inventory: { some: { branchId, quantity: { gt: 0 } } } } } },
+        ],
+      },
+    ],
+  };
 
   if (query.brandId) {
     where.brandId = parseInt(query.brandId, 10);
@@ -92,6 +106,9 @@ export const listProducts = async (query: ListProductsQuery, branchId: number) =
     where.OR = [
       { name: { contains: query.search, mode: 'insensitive' } },
       { slug: { contains: query.search, mode: 'insensitive' } },
+      // KAN-26: staff search by brand ("SANA"), and many articles are named by
+      // a design code that never contains it, so the brand name counts too.
+      { brand: { name: { contains: query.search, mode: 'insensitive' } } },
       // The article code is exact, like the barcode, for the same reason; "7"
       // and "007" both find article 007.
       ...(articleCode ? [{ articleCode }] : []),
@@ -208,14 +225,16 @@ const stockForVariants = async (variantIds: number[], branchId: number) => {
 };
 
 /**
- * Inventory valuation across ALL active variants (not just one page):
+ * Inventory valuation across ALL active variants (not just one page). A
+ * switched-off article still counts while it has stock (KAN-26): the pieces are
+ * on the shelf, so they belong in the value the shop cross-checks.
  *  - saleValue     = Σ effective Sale Price × stock  (priceOverride ?? product.basePrice)
  *  - purchaseValue = Σ effective landing cost × stock (landingOverride ?? product.landingPrice ?? costPrice)
  * Stock is summed across every branch. Prices are Prisma Decimals → Number() before math.
  */
 export const getInventoryValuation = async () => {
   const variants = await prisma.productVariant.findMany({
-    where: { isActive: true, product: { isActive: true } },
+    where: { isActive: true },
     select: {
       priceOverride: true,
       landingOverride: true,
@@ -489,6 +508,21 @@ export const deleteProduct = async (id: number) => {
   const product = await prisma.product.findUnique({ where: { id } });
   if (!product) {
     throw new AppError('Product not found', 404);
+  }
+
+  // KAN-26: Delete only switches an article off, and a switched-off article
+  // with pieces on the shelf went missing from Inventory. Stock must be
+  // adjusted to zero (an audited movement) before the article can go.
+  const onHand = await prisma.inventory.aggregate({
+    where: { variant: { productId: id }, quantity: { gt: 0 } },
+    _sum: { quantity: true },
+  });
+  const pieces = onHand._sum.quantity ?? 0;
+  if (pieces > 0) {
+    throw new AppError(
+      `This article still has ${pieces} piece${pieces === 1 ? '' : 's'} in stock. Adjust its stock to 0 first, then delete it.`,
+      409
+    );
   }
 
   await prisma.product.update({
