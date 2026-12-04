@@ -377,8 +377,11 @@ Commissions page `GET /employees/commissions/days`, the month overview, cash flo
 
 The floor price (`finance/floor.ts`, arithmetic in `shared/src/fixed-costs.ts`)
 is landing cost + this month's commitment ÷ expected articles + variable cost
-per article, rounded UP to ₹5. It shows on the Finance > Floor Price page only:
-the shop asked for no floor guidance at the till (KAN-20 undid KAN-8).
+per article, rounded UP to ₹5. Since KAN-24 the till shows it again, per line,
+for the Owner and Manager (`pos/floor-guidance.ts`, `floorGap` in shared): green
+"₹X above floor" / "At floor price", amber "₹X below floor", judged on the
+line's final unit price after every discount. Display only, no PIN, no block.
+It rides with `landingCost` (§7k) and follows the same rules.
 
 ### 7k. Landing price at the till is Owner and Manager only (KAN-23)
 Each billing line shows "Landing ₹X" under its price for the Owner and the

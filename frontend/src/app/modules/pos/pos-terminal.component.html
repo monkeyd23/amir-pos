@@ -402,6 +402,29 @@
                             <span class="text-primary/60 font-body">{{ item.brandName }}</span>
                           }
                         </div>
+                        <!--
+                          KAN-24: the line's final price against its Floor Sale
+                          Price (landing + this month's floor amount). Owner and
+                          manager only; display only, it never stops a sale.
+                        -->
+                        @if (getFloorGap(item); as g) {
+                          <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px]" data-testid="line-floor">
+                            <span class="font-mono text-on-surface-variant/70">Floor {{ formatCurrency(g.floor) }}</span>
+                            <span
+                              class="inline-flex items-center whitespace-nowrap rounded-md border px-1 py-0.5 font-semibold"
+                              [class]="g.standing === 'below'
+                                ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                                : 'bg-green-500/10 border-green-500/30 text-green-400'"
+                              [attr.data-standing]="g.standing"
+                            >
+                              @switch (g.standing) {
+                                @case ('above') { {{ formatCurrency(g.difference) }} above floor }
+                                @case ('at') { At floor price }
+                                @case ('below') { {{ formatCurrency(g.difference) }} below floor }
+                              }
+                            </span>
+                          </div>
+                        }
                         @if (item.offer) {
                           <!-- flex-wrap: the article cell is narrow, so the
                                offer text and the upsell each take their own
