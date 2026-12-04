@@ -342,3 +342,19 @@ export function purchasingCapacity(input: {
     capacity: round2(totalCash - input.upcomingReserve - input.outstandingPayables - input.additionalReserve),
   };
 }
+
+/**
+ * KAN-22: the shop prices an article so its usual 10% discount still lands on
+ * the floor. Suggested MRP = Floor Sale Price ÷ 0.90, rounded UP to the whole
+ * rupee, so 10% off the MRP never comes out below the floor (₹1,200 floor →
+ * ₹1,333.33 → ₹1,334). Guidance only: nothing fills a price in from it.
+ */
+export const STANDARD_DISCOUNT_PCT = 10;
+
+export function suggestedMrp(floorSalePrice: number | null | undefined): number | null {
+  const floor = Number(floorSalePrice);
+  if (!Number.isFinite(floor) || floor <= 0) return null;
+  // Whole paise first, so an exact division (1,350 → 1,500) is not pushed up a rupee.
+  const paise = Math.round((Math.round(floor * 100) * 100) / (100 - STANDARD_DISCOUNT_PCT));
+  return Math.ceil(paise / 100);
+}

@@ -379,6 +379,10 @@ The floor price (`finance/floor.ts`, arithmetic in `shared/src/fixed-costs.ts`)
 is landing cost + this month's commitment ÷ expected articles + variable cost
 per article, rounded UP to ₹5. It shows on the Finance > Floor Price page only:
 the shop asked for no floor guidance at the till (KAN-20 undid KAN-8).
+The product page shows it as pricing guidance under Landing Price (KAN-22,
+Owner and Manager, `GET /finance/floor-price/add-on`): the Floor Sale Price
+and a Suggested MRP = floor ÷ 0.90 rounded up to the rupee (`suggestedMrp`),
+so the usual 10% discount still reaches the floor. Display only.
 
 ### 8. ts-node-dev sometimes misses file changes
 If you edit a file and don't see `[INFO] Restarting` in the backend log, force a restart. The `--respawn` flag isn't perfectly reliable. `touch` doesn't always work; you may need to modify file content (add/remove a blank line).

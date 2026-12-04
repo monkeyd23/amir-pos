@@ -63,6 +63,17 @@ export async function currentFloorRecovery(branchId: number): Promise<FloorRecov
   };
 }
 
+/** What every article adds to its landing cost for its floor this month (KAN-22). */
+export async function currentFloorAddOn(branchId: number) {
+  const recovery = await currentFloorRecovery(branchId);
+  return {
+    month: recovery.month,
+    recoveryPerArticle: recovery.recoveryPerArticle,
+    variableCostPerArticle: recovery.variableCostPerArticle,
+    addOnPerArticle: floorAddOn(recovery),
+  };
+}
+
 /**
  * Every SKU with stock or a price, graded against its floor. Landing cost is
  * the variant's landing cost, else the article's.

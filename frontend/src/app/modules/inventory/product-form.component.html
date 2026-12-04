@@ -351,6 +351,31 @@
               step="1"
               class="w-full px-4 py-2.5 text-sm font-body bg-surface-container-lowest text-on-surface placeholder:text-on-surface-variant/40 border border-outline-variant/15 rounded-lg focus:border-primary focus:outline-none transition-colors"
             />
+            <!-- KAN-22: pricing guidance from Finance > Floor Price. Display only. -->
+            @if (floorAddOn != null) {
+              <div class="mt-2 rounded-lg border border-outline-variant/15 bg-surface-container-low/60 px-3 py-2.5 text-[12px]" data-testid="floor-guidance">
+                @if (floorSalePrice != null) {
+                  <div class="flex items-baseline justify-between gap-3">
+                    <span class="text-on-surface-variant">Floor Sale Price</span>
+                    <span class="font-semibold tabular-nums text-on-surface" data-testid="floor-sale-price">₹{{ floorSalePrice | number: '1.0-0' }}</span>
+                  </div>
+                  <div class="flex items-baseline justify-between gap-3 mt-1">
+                    <span class="text-on-surface-variant">Suggested MRP</span>
+                    <span class="font-semibold tabular-nums text-on-surface" data-testid="suggested-mrp">₹{{ suggestedMrp | number: '1.0-0' }}</span>
+                  </div>
+                  <p class="mt-1.5 text-[11px] leading-snug text-on-surface-variant/70">
+                    Landing ₹{{ landingPrice | number: '1.0-2' }} + ₹{{ floorAddOn | number: '1.0-2' }} floor amount this month
+                    (<a routerLink="/finance/floor-price" class="text-primary hover:underline">Floor Price</a>), rounded up to ₹5.
+                    The MRP leaves room for the usual {{ standardDiscountPct }}% discount. Guidance only.
+                  </p>
+                } @else {
+                  <p class="text-[11px] text-on-surface-variant/70">
+                    Enter the Landing Price to see the Floor Sale Price and a suggested MRP
+                    (₹{{ floorAddOn | number: '1.0-2' }} floor amount this month).
+                  </p>
+                }
+              </div>
+            }
           </div>
           <!-- §15.6 — the Weekly Inventory Reminder counts a variant as low stock
                below this. Leave empty for one-off pieces that are not restocked. -->

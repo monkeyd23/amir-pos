@@ -12,6 +12,7 @@ import {
   map,
   of,
 } from 'rxjs';
+import { STANDARD_DISCOUNT_PCT, floorPrice, suggestedMrp } from '@clothing-erp/shared';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { BranchService } from '../../core/services/branch.service';
@@ -99,6 +100,9 @@ export class ProductFormComponent implements OnInit, OnDestroy {
   basePrice: number | null = null;
   costPrice: number | null = null;
   landingPrice: number | null = null;
+  /** KAN-22: this month's add-on from Finance > Floor Price (Owner / Manager only). */
+  floorAddOn: number | null = null;
+  readonly standardDiscountPct = STANDARD_DISCOUNT_PCT;
   /** §15.6 — reorder below this many pieces per variant; null = not tracked. */
   reorderLevel: number | null = null;
   /** §13.1 — profit margin % over cost; two-way with Sale Price. */
@@ -321,6 +325,7 @@ export class ProductFormComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.canAdjustStock = this.auth.hasRole(['owner', 'manager']);
+    this.loadFloorAddOn();
     this.resolveStockBranch();
     const idParam = this.route.snapshot.paramMap.get('id');
     this.productId = idParam ? Number(idParam) : null;
@@ -399,6 +404,30 @@ export class ProductFormComponent implements OnInit, OnDestroy {
     // setTimeout so click handlers on suggestions still fire before the
     // dropdown blurs away.
     setTimeout(() => (this.showNameSuggestions = false), 150);
+  }
+
+  /** KAN-22: the add-on behind every floor price, live from the Floor Price
+   *  page's figures. Owner and Manager only, like that page. */
+  private loadFloorAddOn(): void {
+    if (!this.auth.hasRole(['owner', 'manager'])) return;
+    this.api
+      .get<ApiResponse<{ addOnPerArticle: number }>>('/finance/floor-price/add-on')
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (res) => (this.floorAddOn = res.data?.addOnPerArticle ?? null),
+        error: () => (this.floorAddOn = null),
+      });
+  }
+
+  /** Landing + add-on, rounded up to ₹5: the same floor the Floor Price page shows. */
+  get floorSalePrice(): number | null {
+    if (this.floorAddOn == null) return null;
+    return floorPrice(this.landingPrice, this.floorAddOn);
+  }
+
+  /** The MRP whose usual 10% discount still reaches the floor. */
+  get suggestedMrp(): number | null {
+    return suggestedMrp(this.floorSalePrice);
   }
 
   ngOnDestroy(): void {

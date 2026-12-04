@@ -19,6 +19,7 @@ describe('KAN-12 access', () => {
   it.each([
     ['get', '/api/v1/finance/cash-flow'],
     ['get', '/api/v1/finance/floor-price'],
+    ['get', '/api/v1/finance/floor-price/add-on'],
     ['get', '/api/v1/finance/month'],
     ['get', '/api/v1/finance/recurring'],
     ['get', '/api/v1/employees/4/salary'],
