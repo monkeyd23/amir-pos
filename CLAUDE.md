@@ -384,6 +384,10 @@ line's final unit price after every discount, plus "Max X% off MRP"
 (`maxDiscountOnMrpPct`, rounded down so it never breaks the floor). Display only,
 no PIN, no block.
 It rides with `landingCost` (§7k) and follows the same rules.
+The product page shows it as pricing guidance under Landing Price (KAN-22,
+Owner and Manager, `GET /finance/floor-price/add-on`): the Floor Sale Price
+and a Suggested MRP = floor ÷ 0.90 rounded up to the rupee (`suggestedMrp`),
+so the usual 10% discount still reaches the floor. Display only.
 
 ### 7k. Landing price at the till is Owner and Manager only (KAN-23)
 Each billing line shows "Landing ₹X" under its price for the Owner and the
@@ -393,10 +397,6 @@ every other role. It is the Landing Price as entered (`landingPriceOf`, variant
 then article), never the purchase cost. Screen only: checkout sends barcodes and
 quantities, held bills are saved without it (resume fetches it again), and no
 bill prints it. The mobile POS catalog does not carry it.
-The product page shows it as pricing guidance under Landing Price (KAN-22,
-Owner and Manager, `GET /finance/floor-price/add-on`): the Floor Sale Price
-and a Suggested MRP = floor ÷ 0.90 rounded up to the rupee (`suggestedMrp`),
-so the usual 10% discount still reaches the floor. Display only.
 
 ### 8. ts-node-dev sometimes misses file changes
 If you edit a file and don't see `[INFO] Restarting` in the backend log, force a restart. The `--respawn` flag isn't perfectly reliable. `touch` doesn't always work; you may need to modify file content (add/remove a blank line).
