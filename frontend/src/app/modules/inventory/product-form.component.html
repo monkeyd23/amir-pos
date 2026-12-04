@@ -284,59 +284,17 @@
              they are NOT a live link. Editing them later never re-prices
              existing variants — change those on the variant itself. -->
         <div class="space-y-4">
-          <!-- §13.3 — MRP drives the Sale Price (auto-calc MRP − 10%, rounded). -->
+          <!-- KAN-22: Cost, then Landing, then MRP, then Sale Price, the order the
+               shop works a price out in. Display order only: every field keeps
+               its binding and its calculation. -->
           <div>
-            <label class="label-upper mb-1.5 block">MRP (INR) *</label>
+            <label class="label-upper mb-1.5 block">Cost Price (INR) *</label>
             <input
               type="number"
-              data-testid="mrp-input"
-              [(ngModel)]="mrp"
-              (ngModelChange)="onMrpChange()"
+              [(ngModel)]="costPrice"
+              (ngModelChange)="recomputeMargin()"
               placeholder="0"
               min="0"
-              step="1"
-              class="w-full px-4 py-2.5 text-sm font-body bg-surface-container-lowest text-on-surface placeholder:text-on-surface-variant/40 border border-outline-variant/15 rounded-lg focus:border-primary focus:outline-none transition-colors"
-            />
-            <p class="text-[11px] text-on-surface-variant/60 mt-1">Sale Price auto-fills to MRP &minus; 10% (editable).</p>
-            <p class="text-[11px] text-on-surface-variant/60 mt-1">Used to fill in each size&rsquo;s price below. Each size stores its own price &mdash; changing this later won&rsquo;t re-price existing sizes.</p>
-          </div>
-          <div class="grid grid-cols-2 gap-4">
-            <div>
-              <label class="label-upper mb-1.5 block">Sale Price (INR) *</label>
-              <input
-                type="number"
-                data-testid="sale-price-input"
-                [(ngModel)]="basePrice"
-                (ngModelChange)="recomputeMargin()"
-                placeholder="0"
-                min="0"
-                step="1"
-                class="w-full px-4 py-2.5 text-sm font-body bg-surface-container-lowest text-on-surface placeholder:text-on-surface-variant/40 border border-outline-variant/15 rounded-lg focus:border-primary focus:outline-none transition-colors"
-              />
-            </div>
-            <div>
-              <label class="label-upper mb-1.5 block">Cost Price (INR) *</label>
-              <input
-                type="number"
-                [(ngModel)]="costPrice"
-                (ngModelChange)="recomputeMargin()"
-                placeholder="0"
-                min="0"
-                step="1"
-                class="w-full px-4 py-2.5 text-sm font-body bg-surface-container-lowest text-on-surface placeholder:text-on-surface-variant/40 border border-outline-variant/15 rounded-lg focus:border-primary focus:outline-none transition-colors"
-              />
-            </div>
-          </div>
-          <!-- §13.1 — profit margin %: define a margin (sets Sale Price from cost),
-               or see the margin implied by the entered prices. -->
-          <div>
-            <label class="label-upper mb-1.5 block">Profit Margin (%)</label>
-            <input
-              type="number"
-              data-testid="margin-input"
-              [(ngModel)]="marginPercent"
-              (ngModelChange)="onMarginChange()"
-              placeholder="e.g. 40"
               step="1"
               class="w-full px-4 py-2.5 text-sm font-body bg-surface-container-lowest text-on-surface placeholder:text-on-surface-variant/40 border border-outline-variant/15 rounded-lg focus:border-primary focus:outline-none transition-colors"
             />
@@ -376,6 +334,51 @@
                 }
               </div>
             }
+          </div>
+          <!-- §13.3 — MRP drives the Sale Price (auto-calc MRP − 10%, rounded). -->
+          <div>
+            <label class="label-upper mb-1.5 block">MRP (INR) *</label>
+            <input
+              type="number"
+              data-testid="mrp-input"
+              [(ngModel)]="mrp"
+              (ngModelChange)="onMrpChange()"
+              placeholder="0"
+              min="0"
+              step="1"
+              class="w-full px-4 py-2.5 text-sm font-body bg-surface-container-lowest text-on-surface placeholder:text-on-surface-variant/40 border border-outline-variant/15 rounded-lg focus:border-primary focus:outline-none transition-colors"
+            />
+            <p class="text-[11px] text-on-surface-variant/60 mt-1">Sale Price auto-fills to MRP &minus; 10% (editable).</p>
+            <p class="text-[11px] text-on-surface-variant/60 mt-1">Used to fill in each size&rsquo;s price below. Each size stores its own price &mdash; changing this later won&rsquo;t re-price existing sizes.</p>
+          </div>
+          <!-- §13.1 — profit margin %: define a margin (sets Sale Price from cost),
+               or see the margin implied by the entered prices. -->
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="label-upper mb-1.5 block">Sale Price (INR) *</label>
+              <input
+                type="number"
+                data-testid="sale-price-input"
+                [(ngModel)]="basePrice"
+                (ngModelChange)="recomputeMargin()"
+                placeholder="0"
+                min="0"
+                step="1"
+                class="w-full px-4 py-2.5 text-sm font-body bg-surface-container-lowest text-on-surface placeholder:text-on-surface-variant/40 border border-outline-variant/15 rounded-lg focus:border-primary focus:outline-none transition-colors"
+              />
+            </div>
+            <div>
+              <label class="label-upper mb-1.5 block">Profit Margin (%)</label>
+              <input
+                type="number"
+                data-testid="margin-input"
+                [(ngModel)]="marginPercent"
+                (ngModelChange)="onMarginChange()"
+                placeholder="e.g. 40"
+                step="1"
+                class="w-full px-4 py-2.5 text-sm font-body bg-surface-container-lowest text-on-surface placeholder:text-on-surface-variant/40 border border-outline-variant/15 rounded-lg focus:border-primary focus:outline-none transition-colors"
+              />
+            </div>
           </div>
           <!-- §15.6 — the Weekly Inventory Reminder counts a variant as low stock
                below this. Leave empty for one-off pieces that are not restocked. -->
