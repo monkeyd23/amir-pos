@@ -17,6 +17,14 @@ interface ApiResponse<T> {
   message?: string;
 }
 
+interface FoundCustomer {
+  id: number;
+  firstName: string;
+  lastName?: string | null;
+  phone: string;
+  loyaltyPoints?: number | null;
+}
+
 interface BillCustomer {
   firstName: string;
   lastName?: string | null;
@@ -78,11 +86,51 @@ interface BillCustomer {
         </div>
 
         @if (!sale.customer) {
+          <!-- KAN-27: link a customer who is already on file, by name or phone. -->
+          <div class="bg-surface-container/60 border border-outline-variant/10 rounded-2xl p-6 space-y-3" data-testid="link-existing">
+            <div>
+              <h3 class="text-sm font-semibold text-on-surface">Find an existing customer</h3>
+              <p class="mt-0.5 text-xs text-on-surface-variant">
+                This was billed as a walk-in. If the customer is already on file, link them here: their
+                record and loyalty points stay exactly as they are.
+              </p>
+            </div>
+            <input type="search" [(ngModel)]="searchTerm" (ngModelChange)="onSearch($event)"
+              placeholder="Search by name or phone" aria-label="Search customers by name or phone"
+              data-testid="customer-search"
+              class="w-full px-3 py-2.5 text-sm font-body bg-surface-container-lowest text-on-surface border border-outline-variant/15 rounded-lg focus:border-primary focus:outline-none" />
+            @if (searching) {
+              <p class="text-xs text-on-surface-variant">Searching…</p>
+            } @else if (searchTerm.trim().length >= 2 && results.length === 0) {
+              <p class="text-xs text-on-surface-variant">No customer found. Add them as a new customer below.</p>
+            }
+            @if (results.length) {
+              <ul class="divide-y divide-outline-variant/10 rounded-lg border border-outline-variant/10">
+                @for (c of results; track c.id) {
+                  <li class="flex items-center justify-between gap-3 px-3 py-2.5">
+                    <div class="min-w-0">
+                      <p class="truncate text-sm font-medium text-on-surface">{{ c.firstName }} {{ c.lastName || '' }}</p>
+                      <p class="text-xs text-on-surface-variant">
+                        <span class="font-mono">{{ c.phone }}</span>
+                        @if (c.loyaltyPoints != null) { · {{ c.loyaltyPoints }} points }
+                      </p>
+                    </div>
+                    <button type="button" (click)="link(c)" [disabled]="linkingId !== null" data-testid="link-customer"
+                      class="shrink-0 inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary hover:bg-primary/90 disabled:opacity-50">
+                      <span class="material-symbols-outlined text-sm">link</span>
+                      {{ linkingId === c.id ? 'Linking…' : 'Link to this bill' }}
+                    </button>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+
           <div class="flex items-start gap-3 rounded-xl border border-amber-500/25 bg-amber-500/5 px-4 py-3">
             <span class="material-symbols-outlined text-base text-amber-400 mt-0.5">person_add</span>
             <p class="text-xs text-amber-200/90 leading-relaxed">
-              This was billed as a walk-in. Saving will create the customer and attach them to this
-              bill, useful when someone asks to be added to loyalty after paying.
+              Not on file yet? Fill in the details below and Save to create the customer and attach
+              them to this bill, useful when someone asks to be added to loyalty after paying.
             </p>
           </div>
         }
@@ -111,6 +159,7 @@ interface BillCustomer {
             <span class="text-[10px] font-body text-on-surface-variant/60">
               If this number already belongs to a different customer, the edit is refused: that
               would merge two people's purchase history rather than fix a typo.
+              @if (!sale.customer) { To attach that customer, find them above and link them. }
             </span>
           </label>
           <label class="flex flex-col gap-1.5">
@@ -142,6 +191,52 @@ export class BillCustomerEditComponent implements OnInit {
   /** The number this bill's customer was loaded with, null on a walk-in. */
   originalPhone: string | null = null;
   readonly phoneMaxLength = PHONE_DIGITS;
+
+  // KAN-27: find and link a customer already on file (walk-in bills only).
+  searchTerm = '';
+  searching = false;
+  results: FoundCustomer[] = [];
+  linkingId: number | null = null;
+  private searchTimer: ReturnType<typeof setTimeout> | null = null;
+
+  onSearch(term: string): void {
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+    const q = (term || '').trim();
+    if (q.length < 2) {
+      this.results = [];
+      this.searching = false;
+      return;
+    }
+    this.searching = true;
+    this.searchTimer = setTimeout(() => {
+      this.api
+        .get<ApiResponse<FoundCustomer[]>>('/customers', { search: q, limit: 8 })
+        .subscribe({
+          next: (res) => {
+            // Ignore an answer to a search the cashier has already typed past.
+            if (this.searchTerm.trim() !== q) return;
+            this.results = res.data || [];
+            this.searching = false;
+          },
+          error: () => (this.searching = false),
+        });
+    }, 250);
+  }
+
+  link(c: FoundCustomer): void {
+    if (this.linkingId !== null) return;
+    this.linkingId = c.id;
+    this.api
+      .put<ApiResponse<any>>(`/sales/${this.saleId}/customer/link`, { customerId: c.id })
+      .subscribe({
+        next: (res) => {
+          this.notification.success(res.message || 'Customer linked to bill');
+          this.linkingId = null;
+          this.router.navigate(['/sales', this.saleId]);
+        },
+        error: () => (this.linkingId = null),
+      });
+  }
 
   /** Digits only, and it stops at 10 so an 11th cannot be typed. */
   onPhoneInput(event: Event): void {

@@ -265,6 +265,21 @@ export class SalesController {
       next(error);
     }
   }
+
+  /** KAN-27: link an existing customer to a walk-in bill. */
+  async linkBillCustomer(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const result = await salesService.linkBillCustomer(
+        parseInt(req.params.saleId, 10),
+        req.body.customerId,
+        req.user!.userId,
+        req.user!.branchId
+      );
+      res.json({ success: true, data: result, message: 'Customer linked to bill' });
+    } catch (error) {
+      next(error);
+    }
+  }
 }
 
 export const salesController = new SalesController();

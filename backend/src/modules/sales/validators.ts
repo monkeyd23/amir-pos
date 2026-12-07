@@ -134,6 +134,16 @@ export const approveExchangeOverrideSchema = z.object({
  * closed bill; nothing that affects money is accepted here by design, so the
  * schema has no line-item, price or total fields to accidentally honour.
  */
+// KAN-27: attach a customer who is already on file to a walk-in bill.
+export const linkBillCustomerSchema = z.object({
+  params: z.object({
+    saleId: z.string().regex(/^\d+$/, 'saleId must be numeric'),
+  }),
+  body: z.object({
+    customerId: z.number().int().positive('Pick a customer'),
+  }),
+});
+
 export const updateBillCustomerSchema = z.object({
   params: z.object({
     saleId: z.string().regex(/^\d+$/, 'saleId must be numeric'),

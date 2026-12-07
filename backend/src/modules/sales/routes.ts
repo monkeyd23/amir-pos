@@ -11,6 +11,7 @@ import {
   returnableByBarcodeSchema,
   rejectInspectionSchema,
   updateBillCustomerSchema,
+  linkBillCustomerSchema,
 } from './validators';
 
 const router = Router();
@@ -72,6 +73,13 @@ router.post(
 // row from the customers screen. The two routes should agree, and which way
 // they agree (gate the customers route, or open this one) is a decision for
 // the owner. Until then this stays as it is.
+// KAN-27: link a customer already on file to a walk-in bill (same roles).
+router.put(
+  '/:saleId/customer/link',
+  authorize('owner', 'manager'),
+  validate(linkBillCustomerSchema),
+  salesController.linkBillCustomer
+);
 router.put(
   '/:saleId/customer',
   authorize('owner', 'manager'),
