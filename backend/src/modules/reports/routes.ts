@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { authenticate, authorize, AuthRequest } from '../../middleware/auth';
 import { stockReport } from './inventory-stock';
 import { inventoryFilename, inventoryWorkbook } from './inventory-export';
+import { stockAdjustments, stockAdjustmentsLabel, stockAdjustmentsWorkbook } from './stock-adjustments';
 import { validate } from '../../middleware/validate';
 import { reportController } from './controller';
 import {
@@ -35,6 +36,29 @@ router.get('/inventory-stock', authorize('owner', 'manager'), async (req: AuthRe
       return res.send(inventoryWorkbook(report));
     }
     res.json({ success: true, data: report });
+  } catch (e) {
+    next(e);
+  }
+});
+
+// KAN-28: every manual stock-out adjustment, kept for good. Prices include
+// landing cost, so Owner and Manager only, like the inventory report above.
+router.get('/stock-adjustments', authorize('owner', 'manager'), async (req: AuthRequest, res, next) => {
+  try {
+    const ymd = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
+    const query = {
+      from: ymd(req.query.from),
+      to: ymd(req.query.to),
+      zeroOnly: req.query.zeroOnly === 'true',
+      search: typeof req.query.search === 'string' ? req.query.search : undefined,
+    };
+    const rows = await stockAdjustments(req.user!.branchId, query);
+    if (req.query.format === 'xlsx') {
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', 'attachment; filename="stock-adjustments.xlsx"');
+      return res.send(stockAdjustmentsWorkbook(rows, stockAdjustmentsLabel(query)));
+    }
+    res.json({ success: true, data: rows });
   } catch (e) {
     next(e);
   }

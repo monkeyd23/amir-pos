@@ -191,6 +191,9 @@ export class InventoryService {
           type: MovementType.adjustment,
           quantity: data.quantity,
           notes: data.reason,
+          // KAN-28: marks a hand adjustment, as opposed to a stock take or
+          // the till's automatic top-up, for the Stock Adjustments report.
+          referenceType: 'manual_adjustment',
           lotCode: data.lotCode ?? null,
           createdBy: userId,
           vendorId: data.vendorId ?? null,
@@ -243,6 +246,7 @@ export class InventoryService {
             type: MovementType.adjustment,
             quantity: delta,
             notes: `${reason} (${delta > 0 ? 'found' : 'shrinkage'})`,
+            referenceType: 'stock_take',
             createdBy: userId,
           },
         });

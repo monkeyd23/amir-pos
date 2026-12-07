@@ -68,6 +68,15 @@ export class ReportsComponent {
       route: '/reports/inventory',
     },
     {
+      icon: 'remove_shopping_cart',
+      title: 'Stock Adjustments',
+      description: 'Every piece removed from stock by hand: damaged, lost, shrinkage. Stock before and after, prices, reason and who did it. Excel export.',
+      gradient: 'from-amber-500/20 to-orange-500/20',
+      iconBg: 'bg-gradient-to-br from-amber-500 to-orange-500',
+      iconColor: 'text-white',
+      route: '/reports/stock-adjustments',
+    },
+    {
       icon: 'group',
       title: 'Customer Report',
       description: 'Customer acquisition, purchase history, loyalty metrics, and lifetime value analysis.',

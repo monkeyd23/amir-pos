@@ -5,6 +5,7 @@ import { ChildBirthdayReportComponent } from './child-birthday-report.component'
 import { PnlReportComponent } from './pnl-report.component';
 import { InventoryReportComponent } from './inventory-report.component';
 import { HistoricalSalesReportComponent } from './historical-sales-report.component';
+import { StockAdjustmentsReportComponent } from './stock-adjustments-report.component';
 
 export const REPORTS_ROUTES: Routes = [
   { path: '', component: ReportsComponent },
@@ -18,4 +19,6 @@ export const REPORTS_ROUTES: Routes = [
   { path: 'pnl', component: PnlReportComponent },
   // KAN-11: live stock at landing cost, and stock aging.
   { path: 'inventory', component: InventoryReportComponent },
+  // KAN-28: every manual stock-out, kept for good, with Excel export.
+  { path: 'stock-adjustments', component: StockAdjustmentsReportComponent },
 ];
