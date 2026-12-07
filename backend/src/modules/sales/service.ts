@@ -1296,6 +1296,56 @@ export class SalesService {
       attached: !sale.customerId,
     };
   }
+
+  /**
+   * KAN-27: link a customer who is already on file to a bill rung up as a
+   * walk-in. Only `Sale.customerId` is written: the customer's own record, their
+   * loyalty points and points history, tier and totals are left exactly as they
+   * are, so linking an old bill never mints or moves rewards. A bill that
+   * already has a customer is corrected through `updateBillCustomer` instead;
+   * re-pointing it at someone else would move purchase history between people.
+   */
+  async linkBillCustomer(saleId: number, customerId: number, userId: number, branchId: number) {
+    const sale = await prisma.sale.findUnique({ where: { id: saleId } });
+    if (!sale) throw new AppError('Sale not found', 404);
+    if (sale.status === 'void') {
+      throw new AppError('This bill is void, its customer cannot be edited', 400);
+    }
+    if (sale.customerId) {
+      throw new AppError('This bill already has a customer. Correct their details instead.', 409);
+    }
+    const customer = await prisma.customer.findUnique({ where: { id: customerId } });
+    if (!customer) throw new AppError('Customer not found', 404);
+
+    await prisma.sale.update({ where: { id: saleId }, data: { customerId } });
+
+    await recordAudit(prisma, {
+      action: 'sale.customerLinked',
+      entityType: 'sale',
+      entityId: saleId,
+      userId,
+      branchId,
+      data: {
+        saleNumber: sale.saleNumber,
+        customerId: customer.id,
+        customer: [customer.firstName, customer.lastName].filter(Boolean).join(' '),
+        phone: customer.phone,
+      },
+    });
+
+    return {
+      saleId,
+      customer: {
+        id: customer.id,
+        firstName: customer.firstName,
+        lastName: customer.lastName,
+        phone: customer.phone,
+        email: customer.email,
+        address: customer.address,
+      },
+      attached: true,
+    };
+  }
 }
 
 export const salesService = new SalesService();
