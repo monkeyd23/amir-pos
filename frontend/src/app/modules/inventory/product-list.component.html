@@ -13,7 +13,7 @@
 <div class="flex flex-wrap items-center gap-3 mb-6">
   <div class="w-72">
     <app-search-input
-      placeholder="Search name, brand, SKU or code..."
+      placeholder="Name, brand, SKU or code"
       [value]="search"
       (searchChange)="onSearch($event)"
     ></app-search-input>
@@ -86,14 +86,15 @@
       <table class="w-full">
         <thead>
           <tr class="border-b border-outline-variant/10">
-            <th class="th-label !px-4 text-left">Product Name</th>
-            <th class="th-label !px-4 text-left">SKU</th>
-            <th class="th-label !px-4 text-right">MRP</th>
-            <th class="th-label !px-4 text-right">Price</th>
-            <th class="th-label !px-4 text-right whitespace-nowrap">In Stock</th>
-            <th class="th-label !px-4 text-left">Website</th>
-            <th class="th-label !px-4 text-center">Variants</th>
-            <th class="th-label !px-4 text-right">Actions</th>
+            <th class="th-label !pl-3 !pr-2 text-left whitespace-nowrap" title="Article code">Code</th>
+            <th class="th-label !px-3 text-left">Product Name</th>
+            <th class="th-label !px-3 text-left">SKU</th>
+            <th class="th-label !px-3 text-right">MRP</th>
+            <th class="th-label !px-3 text-right">Price</th>
+            <th class="th-label !px-3 text-right whitespace-nowrap">In Stock</th>
+            <th class="th-label !px-3 text-left">Website</th>
+            <th class="th-label !px-3 text-center">Variants</th>
+            <th class="th-label !px-3 text-right">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -102,8 +103,16 @@
               (click)="viewProduct(product)"
               class="border-b border-outline-variant/5 hover:bg-surface-container-high/30 transition-colors cursor-pointer"
             >
+              <!-- KAN-30: the article code, its own column so it reads at a glance. -->
+              <td class="pl-3 pr-2 py-4 align-top">
+                @if (product.articleCode) {
+                  <span class="font-mono text-sm font-bold tracking-wider text-on-surface" data-testid="article-code">{{ product.articleCode }}</span>
+                } @else {
+                  <span class="text-on-surface-variant/40">—</span>
+                }
+              </td>
               <!-- Product Name -->
-              <td class="px-4 py-4">
+              <td class="px-3 py-4">
                 <span class="block text-sm font-semibold text-on-surface">{{ product.name }}</span>
                 @if (product.isActive === false) {
                   <!-- KAN-26: switched off but still on the shelf, so it stays listed. -->
@@ -112,34 +121,30 @@
                     Switched off · still in stock
                   </span>
                 }
-                @if (product.articleCode || brandAndCategory(product)) {
+                @if (brandAndCategory(product)) {
                   <span class="mt-0.5 block text-xs text-on-surface-variant">
-                    @if (product.articleCode) {
-                      <span class="font-mono font-semibold tracking-wider text-on-surface/80" title="Article code">{{ product.articleCode }}</span>
-                      @if (brandAndCategory(product)) { · }
-                    }
                     {{ brandAndCategory(product) }}
                   </span>
                 }
               </td>
               <!-- SKU -->
-              <td class="px-4 py-4">
+              <td class="px-3 py-4">
                 <code class="px-2 py-0.5 text-xs font-mono bg-surface-container-lowest rounded whitespace-nowrap">{{ product.variants?.[0]?.sku || product.slug || '—' }}</code>
               </td>
               <!-- MRP -->
-              <td class="px-4 py-4 text-right">
+              <td class="px-3 py-4 text-right">
                 <span class="text-sm text-on-surface-variant">{{ product.mrp != null ? formatCurrency(+product.mrp) : '—' }}</span>
               </td>
               <!-- Price -->
-              <td class="px-4 py-4 text-right">
+              <td class="px-3 py-4 text-right">
                 <span class="text-sm font-bold text-on-surface">{{ formatCurrency(product.basePrice) }}</span>
               </td>
               <!-- In Stock: pieces on hand at the current branch, across all variants -->
-              <td class="px-4 py-4 text-right whitespace-nowrap">
+              <td class="px-3 py-4 text-right whitespace-nowrap">
                 <span [class]="stockClass(product)">{{ stockOf(product) }}</span>
               </td>
               <!-- Website: listed on the shop, and whether it has a photo yet -->
-              <td class="px-4 py-4 whitespace-nowrap" [attr.data-testid]="'website-' + product.id">
+              <td class="px-3 py-4 whitespace-nowrap" [attr.data-testid]="'website-' + product.id">
                 @if (!product.onlineVisible) {
                   <span class="inline-flex items-center gap-1.5 text-xs text-on-surface-variant" title="Not on the website">
                     <span class="h-1.5 w-1.5 rounded-full bg-on-surface-variant/50" aria-hidden="true"></span>Off
@@ -155,13 +160,13 @@
                 }
               </td>
               <!-- Variants -->
-              <td class="px-4 py-4 text-center">
+              <td class="px-3 py-4 text-center">
                 <span class="inline-flex items-center justify-center min-w-[28px] px-2 py-0.5 text-xs font-bold font-label bg-primary-container/20 text-primary rounded-full">
                   {{ product._count?.variants || product.variants?.length || 0 }}
                 </span>
               </td>
               <!-- Actions -->
-              <td class="px-4 py-4 text-right">
+              <td class="px-3 py-4 text-right">
                 <div class="relative inline-block">
                   <button
                     (click)="toggleMenu(product.id); $event.stopPropagation()"
