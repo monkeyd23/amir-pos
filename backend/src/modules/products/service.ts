@@ -180,6 +180,9 @@ export const listProducts = async (query: ListProductsQuery, branchId: number) =
     }
     return {
       ...p,
+      // KAN-29: each size's own pieces here, so the barcode page can show and
+      // pick sizes under one article code.
+      variants: p.variants.map((v) => ({ ...v, stock: stock.get(v.id)?.quantity ?? 0 })),
       stockQuantity,
       minStockLevel,
       isLowStock: stockQuantity <= minStockLevel,

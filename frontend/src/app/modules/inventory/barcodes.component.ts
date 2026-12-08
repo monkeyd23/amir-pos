@@ -39,6 +39,31 @@ interface VariantSearchResult {
   product?: { name: string; basePrice: number; mrp?: number | string | null };
 }
 
+/** KAN-29: an article from GET /products, with each size's stock at this branch. */
+interface ArticleVariant {
+  id: number;
+  sku: string;
+  barcode?: string | null;
+  size: string;
+  color: string;
+  stock: number;
+  priceOverride?: number | string | null;
+  mrpOverride?: number | string | null;
+  clearanceFlag?: boolean;
+  clearancePrice?: number | string | null;
+  lotCode?: string | null;
+}
+interface Article {
+  id: number;
+  articleCode: string;
+  name: string;
+  basePrice: number | string;
+  mrp?: number | string | null;
+  brand?: { name: string } | null;
+  stockQuantity: number;
+  variants: ArticleVariant[];
+}
+
 interface ApiResponse<T> {
   success: boolean;
   data: T;
@@ -80,6 +105,17 @@ export class BarcodesComponent implements OnInit, OnDestroy {
   browseTotal = 0;
   private browseTimer: any = null;
 
+  // ─── KAN-29: print by article ───
+  articleQuery = '';
+  articles: Article[] = [];
+  articleLoading = false;
+  articleSearched = false;
+  private articleTimer: ReturnType<typeof setTimeout> | null = null;
+  private openArticles = new Set<number>();
+  private picked = new Set<number>();
+  copiesFor: Record<number, number> = {};
+  matchStockFor: Record<number, boolean> = {};
+
   constructor(
     private api: ApiService,
     private notification: NotificationService,
@@ -112,6 +148,111 @@ export class BarcodesComponent implements OnInit, OnDestroy {
         },
         error: () => (this.searching = false),
       });
+  }
+
+  // ─── KAN-29: print by article ───────────────────────────────────
+
+  /** Articles in stock matching the code, name, brand, SKU or barcode typed. */
+  onArticleSearch(term: string): void {
+    if (this.articleTimer) clearTimeout(this.articleTimer);
+    const q = (term || '').trim();
+    if (!q) {
+      this.articles = [];
+      this.articleSearched = false;
+      return;
+    }
+    this.articleTimer = setTimeout(() => {
+      this.articleLoading = true;
+      this.api
+        .get<ApiResponse<Article[]>>('/products', { search: q, inStock: true, limit: 20 })
+        .pipe(takeUntil(this.destroy$))
+        .subscribe({
+          next: (res) => {
+            if (this.articleQuery.trim() !== q) return;
+            this.articles = res.data ?? [];
+            this.articleSearched = true;
+            this.articleLoading = false;
+            // One match (an exact article code): open it straight away.
+            if (this.articles.length === 1) this.openArticle(this.articles[0]);
+          },
+          error: () => (this.articleLoading = false),
+        });
+    }, 300);
+  }
+
+  isOpen(a: Article): boolean {
+    return this.openArticles.has(a.id);
+  }
+
+  toggleArticle(a: Article): void {
+    if (this.isOpen(a)) this.openArticles.delete(a.id);
+    else this.openArticle(a);
+  }
+
+  private openArticle(a: Article): void {
+    this.openArticles.add(a.id);
+    this.copiesFor[a.id] ??= 1;
+  }
+
+  isPicked(v: ArticleVariant): boolean {
+    return this.picked.has(v.id);
+  }
+
+  pick(v: ArticleVariant, on: boolean): void {
+    if (on) this.picked.add(v.id);
+    else this.picked.delete(v.id);
+  }
+
+  private inStock(a: Article): ArticleVariant[] {
+    return a.variants.filter((v) => v.stock > 0);
+  }
+
+  allSelected(a: Article): boolean {
+    const sizes = this.inStock(a);
+    return sizes.length > 0 && sizes.every((v) => this.picked.has(v.id));
+  }
+
+  selectAll(a: Article, on: boolean): void {
+    for (const v of this.inStock(a)) this.pick(v, on);
+  }
+
+  selectedCount(a: Article): number {
+    return a.variants.filter((v) => this.picked.has(v.id)).length;
+  }
+
+  /**
+   * Queue the ticked sizes: the same copies for each, or one label per piece
+   * when "One label per piece in stock" is on. A size already queued has its
+   * copies raised, never duplicated. Prices follow the label rules above: the
+   * Sale Price (clearance price on a clearance size) and the tag MRP.
+   */
+  addArticle(a: Article): void {
+    const perSize = Math.max(1, Math.min(500, Math.floor(Number(this.copiesFor[a.id]) || 1)));
+    let added = 0;
+    for (const v of a.variants) {
+      if (!this.picked.has(v.id)) continue;
+      const copies = this.matchStockFor[a.id] ? Math.max(1, v.stock) : perSize;
+      const existing = this.queue.find((i) => i.variantId === v.id);
+      if (existing) {
+        existing.copies += copies;
+      } else {
+        this.queue.push({
+          variantId: v.id,
+          sku: v.barcode || v.sku,
+          productName: a.name,
+          variantLabel: [v.size, v.color].filter(Boolean).join(' / '),
+          price: Number(
+            v.clearanceFlag && v.clearancePrice != null ? v.clearancePrice : v.priceOverride ?? a.basePrice ?? 0
+          ),
+          mrp: v.mrpOverride != null ? Number(v.mrpOverride) : a.mrp != null ? Number(a.mrp) : undefined,
+          lotCode: v.lotCode ?? undefined,
+          copies,
+        });
+      }
+      this.picked.delete(v.id);
+      added++;
+    }
+    if (added) this.notification.success(`${a.articleCode}: ${added} size${added === 1 ? '' : 's'} added to the queue`);
   }
 
   ngOnDestroy(): void {
