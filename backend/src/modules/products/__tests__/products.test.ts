@@ -349,6 +349,16 @@ describe('Products Module', () => {
       );
     });
 
+    it("gives each size its own stock at this branch (KAN-29)", async () => {
+      prismaMock.product.findMany.mockResolvedValue([multiVariant]);
+      prismaMock.product.count.mockResolvedValue(1);
+      mockGroupBy();
+
+      const res = await request(app).get(BASE).set('Authorization', authHeader(testUsers.cashier));
+
+      expect(res.body.data[0].variants.map((v: any) => [v.id, v.stock])).toEqual([[101, 4], [102, 3], [103, 0]]);
+    });
+
     it('reports zero (not blank) when nothing is in stock at this branch', async () => {
       prismaMock.product.findMany.mockResolvedValue([soldOut]);
       prismaMock.product.count.mockResolvedValue(1);
