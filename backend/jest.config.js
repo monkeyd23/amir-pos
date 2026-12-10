@@ -5,7 +5,7 @@ module.exports = {
   roots: ['<rootDir>/src'],
   testMatch: ['**/__tests__/**/*.test.ts'],
   clearMocks: true,
-  setupFiles: ['<rootDir>/src/__tests__/mockDatabase.ts'],
+  setupFiles: ['<rootDir>/src/__tests__/loopback.ts', '<rootDir>/src/__tests__/mockDatabase.ts'],
   moduleNameMapper: {
     '^@shared/(.*)$': '<rootDir>/../shared/src/$1',
     '^@modules/(.*)$': '<rootDir>/src/modules/$1',

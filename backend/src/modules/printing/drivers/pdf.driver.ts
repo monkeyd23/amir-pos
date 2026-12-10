@@ -15,6 +15,7 @@ import {
   LabelElement,
   LabelTemplate,
 } from '../ir/types';
+import { barWidthDots } from '../ir/barWidth';
 import { resolveElementText } from '../ir/resolveText';
 
 /**
@@ -88,6 +89,24 @@ function captureLinearBars(type: BarcodeType, text: string): CapturedBars | null
 }
 
 /**
+ * The module (X-dimension) width of a linear barcode, in mm. A bar width set
+ * in the designer is honoured in the profile's dots, the same physical size a
+ * thermal printer would print. Otherwise target ~0.33 mm (13 mil) for reliable
+ * handheld scanning, shrinking to fit the label if needed.
+ */
+export function barcodeUnitMm(
+  el: LabelElement,
+  unitW: number,
+  labelWidthMm: number,
+  dpi: number
+): number {
+  if (el.barWidthDots) return (barWidthDots(el) * 25.4) / dpi;
+  if (el.widthMm) return el.widthMm / unitW;
+  const availMm = Math.max(10, labelWidthMm - el.xMm - 2);
+  return Math.max(0.19, Math.min(0.33, availMm / unitW));
+}
+
+/**
  * Render a barcode element. LINEAR barcodes are drawn as crisp VECTOR bars
  * (see captureLinearBars). QR / 2D and any failure fall back to an embedded
  * PNG via bwip-js.
@@ -96,7 +115,8 @@ async function drawBarcode(
   doc: any,
   el: LabelElement,
   data: LabelData,
-  labelWidthMm: number
+  labelWidthMm: number,
+  dpi: number
 ): Promise<void> {
   const text = (data.sku ?? '').trim();
   if (!text) return;
@@ -110,12 +130,7 @@ async function drawBarcode(
   if (type !== 'qr') {
     const cap = captureLinearBars(type, text);
     if (cap) {
-      // Pick the module (X-dimension) width. Target ~0.33 mm (13 mil) for
-      // reliable handheld scanning, but shrink to fit the label if needed.
-      const availMm = Math.max(10, labelWidthMm - el.xMm - 2);
-      const unitMm = el.widthMm
-        ? el.widthMm / cap.unitW
-        : Math.max(0.19, Math.min(0.33, availMm / cap.unitW));
+      const unitMm = barcodeUnitMm(el, cap.unitW, labelWidthMm, dpi);
       const barsHeightPt = heightMm * MM_TO_PT;
       const unitPt = unitMm * MM_TO_PT;
 
@@ -232,12 +247,13 @@ function drawText(
 async function drawLabel(
   doc: any,
   template: LabelTemplate,
-  item: LabelData
+  item: LabelData,
+  dpi: number
 ): Promise<void> {
   for (const el of template.elements) {
     if (el.visible === false) continue;
     if (el.type === 'barcode') {
-      await drawBarcode(doc, el, item, template.widthMm);
+      await drawBarcode(doc, el, item, template.widthMm, dpi);
     } else {
       drawText(doc, el, item);
     }
@@ -246,7 +262,8 @@ async function drawLabel(
 
 async function renderPdf(
   template: LabelTemplate,
-  items: LabelData[]
+  items: LabelData[],
+  dpi: number
 ): Promise<Buffer> {
   const widthPt = template.widthMm * MM_TO_PT;
   const heightPt = template.heightMm * MM_TO_PT;
@@ -268,7 +285,7 @@ async function renderPdf(
     const copies = Math.max(1, Math.min(item.copies ?? 1, 99));
     for (let i = 0; i < copies; i++) {
       doc.addPage({ size: [widthPt, heightPt], margin: 0 });
-      await drawLabel(doc, template, item);
+      await drawLabel(doc, template, item, dpi);
     }
   }
 
@@ -293,9 +310,9 @@ class PdfDriver implements Driver {
   async render(
     template: LabelTemplate,
     items: LabelData[],
-    _ctx: RenderContext
+    ctx: RenderContext
   ): Promise<DriverOutput> {
-    const bytes = await renderPdf(template, items);
+    const bytes = await renderPdf(template, items, ctx.dpi || 203);
     return {
       bytes,
       contentType: 'application/pdf',

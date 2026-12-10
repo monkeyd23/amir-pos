@@ -11,6 +11,7 @@ import {
   LabelElement,
   LabelTemplate,
 } from '../ir/types';
+import { barWidthDots } from '../ir/barWidth';
 import { asciiSanitize, resolveElementText } from '../ir/resolveText';
 
 /**
@@ -166,7 +167,11 @@ function renderElement(
       return [`QRCODE ${x},${y},H,4,A,0,"${sku}"`];
     }
     // BARCODE x,y,"type",height,human_readable,rotation,narrow,wide,"data"
-    return [`BARCODE ${x},${y},"${code}",${heightDots},${readable},0,2,2,"${sku}"`];
+    // Code 128 / EAN / UPC are single-width (narrow = module, wide unused);
+    // Code 39 needs a real wide bar, 3:1 like the ZPL driver.
+    const bar = barWidthDots(el, sku, dpi);
+    const wide = code === '39' ? bar * 3 : bar;
+    return [`BARCODE ${x},${y},"${code}",${heightDots},${readable},0,${bar},${wide},"${sku}"`];
   }
 
   // ── Text element ────────────────────────────────────────────

@@ -527,6 +527,13 @@ cd frontend/android && ./gradlew installDebug
 - **Bold**: simulated via double-strike (text printed twice, 1-dot offset)
 - **Underline**: drawn as a `BAR` line under the text
 - **Italic**: NOT SUPPORTED by TSPL internal bitmap fonts — don't offer it
+- **Barcode width** (KAN-32): `barWidthDots` on the barcode element, whole printer dots per
+  narrow bar (1 to 6, unset = 2, `printing/ir/barWidth.ts`). Thermal printers can only widen in
+  whole dots, so the designer lists each choice with its printed width
+  (`label-designer/barcode-width.ts`, Code 128 counted as the printer encodes it) and warns when it
+  runs past the label. The PDF driver auto-fits until a width is chosen. "Custom" stores a typed
+  `widthMm` instead (also set by dragging the barcode's right edge): exact on PDF, while a thermal
+  printer prints the widest whole-dot step that fits inside it, and the designer says so.
 
 ## Status
 Feature-complete modules: auth, branches, products, inventory (with Excel import), pos (with offers + loyalty redemption + agent tagging), sales, customers (detail page with KPIs + purchase history + loyalty timeline), employees (with commissions), offers, label printing, loyalty config, messaging config.
