@@ -131,7 +131,7 @@ function renderElement(
     const readable = el.showBarcodeText === false ? 'N' : 'B';
     const type = barcodeTypeCode(el.barcodeType);
     // B x,y,rotation,type,narrow,wide,height,readable,"data"
-    const bar = barWidthDots(el);
+    const bar = barWidthDots(el, sku, dpi);
     return [`B${x},${y},0,${type},${bar},${bar * 2},${height},${readable},"${sku}"`];
   }
 

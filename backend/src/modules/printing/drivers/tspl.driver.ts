@@ -169,7 +169,7 @@ function renderElement(
     // BARCODE x,y,"type",height,human_readable,rotation,narrow,wide,"data"
     // Code 128 / EAN / UPC are single-width (narrow = module, wide unused);
     // Code 39 needs a real wide bar, 3:1 like the ZPL driver.
-    const bar = barWidthDots(el);
+    const bar = barWidthDots(el, sku, dpi);
     const wide = code === '39' ? bar * 3 : bar;
     return [`BARCODE ${x},${y},"${code}",${heightDots},${readable},0,${bar},${wide},"${sku}"`];
   }

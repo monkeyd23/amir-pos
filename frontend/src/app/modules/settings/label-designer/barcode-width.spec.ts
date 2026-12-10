@@ -43,6 +43,16 @@ describe('barcodeWidthMm', () => {
     expect(barcodeWidthMm({ ...pdf, barWidthDots: 4 })).toBeCloseTo((101 * 4 * 25.4) / 203, 3);
   });
 
+  it('snaps a typed width on a thermal printer to the widest step that fits', () => {
+    expect(barcodeWidthMm({ ...base, widthMm: 32 })).toBeCloseTo((101 * 2 * 25.4) / 203, 3);
+    expect(barcodeWidthMm({ ...base, widthMm: 40 })).toBeCloseTo((101 * 3 * 25.4) / 203, 3);
+    expect(barcodeWidthMm({ ...base, widthMm: 5 })).toBeCloseTo((101 * 1 * 25.4) / 203, 3);
+  });
+
+  it('prints a typed width exactly on the PDF printer', () => {
+    expect(barcodeWidthMm({ ...base, driver: 'pdf', widthMm: 32 })).toBeCloseTo(32, 3);
+  });
+
   it('never goes below 2 dots on ESC/POS', () => {
     expect(barcodeWidthMm({ ...base, driver: 'escpos-label', barWidthDots: 1 })).toBeCloseTo(
       barcodeWidthMm(base),

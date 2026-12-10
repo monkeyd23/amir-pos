@@ -110,7 +110,7 @@ function emitElementAt(
     // GS h n — barcode height
     out.push(GS, 0x68, Math.min(255, heightDots));
     // GS w n — module width (2 = narrow, 3 = default, 6 = max)
-    out.push(GS, 0x77, Math.max(2, barWidthDots(el)));
+    out.push(GS, 0x77, Math.max(2, barWidthDots(el, sku, dpi)));
     // GS H n — HRI (human readable interpretation) position: 0=none, 1=above, 2=below, 3=both
     out.push(GS, 0x48, el.showBarcodeText === false ? 0 : 2);
 

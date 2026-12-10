@@ -82,7 +82,7 @@ function renderBarcode(el: LabelElement, data: LabelData, dpi: number): string[]
 
   // ^BY module_width,wide_bar_ratio,bar_height
   // Module width comes from the element (2 dots unless widened), wide:narrow ratio 3.0.
-  const by = `^BY${barWidthDots(el)},3,${heightDots}`;
+  const by = `^BY${barWidthDots(el, sku, dpi)},3,${heightDots}`;
   const fo = `^FO${x},${y}`;
   const fd = `^FD${sku}^FS`;
 

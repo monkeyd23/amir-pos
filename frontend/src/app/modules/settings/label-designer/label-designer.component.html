@@ -136,13 +136,25 @@
                 >
                   @if (el.type === 'barcode') {
                     <div class="flex flex-col items-center justify-center h-full">
-                      <div class="w-full" data-testid="barcode-bars"
+                      <div class="self-start" data-testid="barcode-bars"
+                        [style.width.px]="el.barcodeType === 'qr' ? null : barcodeWidthMm(el) * scale"
+                        [class.w-full]="el.barcodeType === 'qr'"
                         [style.height.px]="(el.barcodeHeightMm ?? 10) * scale"
                         [style.background]="barcodePattern(el)"></div>
                       @if (el.showBarcodeText !== false) {
                         <div class="text-black mt-1" [style.font-size.px]="scale > 3 ? scale * 3 : 8">{{ previewText({ id: 'sku', type: 'sku', xMm: 0, yMm: 0 }) }}</div>
                       }
                     </div>
+                    @if (selectedId === el.id && el.barcodeType !== 'qr') {
+                      <div data-testid="barcode-resize" title="Drag to set the barcode width"
+                        class="absolute top-0 -right-1.5 h-full w-3 cursor-ew-resize flex items-center justify-center"
+                        (pointerdown)="startBarcodeResize(el, $event)"
+                        (mousedown)="$event.stopPropagation()"
+                        (touchstart)="$event.stopPropagation()"
+                        (click)="$event.stopPropagation()">
+                        <div class="h-6 w-1.5 rounded-full bg-primary"></div>
+                      </div>
+                    }
                   } @else {
                     <div
                       class="text-black font-mono whitespace-nowrap leading-none select-none"
@@ -345,17 +357,37 @@
                     @for (n of barWidthChoices; track n) {
                       <option [ngValue]="n">{{ barWidthOptionLabel(el, n) }}</option>
                     }
+                    <option ngValue="custom">Custom (type mm)</option>
                   </select>
+                </label>
+                @if (barcodeCustomWidth(el) !== null) {
+                  <label class="flex flex-col gap-1">
+                    <span class="text-[10px] font-body text-on-surface-variant uppercase tracking-wider">Width (mm)</span>
+                    <input type="number" min="5" max="200" step="0.1" data-testid="bar-width-mm"
+                      [ngModel]="el.widthMm" (ngModelChange)="setBarcodeCustomWidth(el, $event)" [ngModelOptions]="{ updateOn: 'blur' }"
+                      class="px-2 py-1.5 text-xs font-mono bg-surface-container-lowest text-on-surface border border-outline-variant/15 rounded focus:border-primary focus:outline-none" />
+                    @if (barcodeSnapped(el)) {
+                      <p class="text-[9px] text-amber-400 leading-tight mt-0.5" data-testid="bar-width-snapped">
+                        {{ profile.name }} prints this at {{ barcodeWidthMm(el) | number: '1.1-1' }} mm. Its bars have to be a whole number of printer dots to scan reliably, so it uses the widest size that fits in {{ el.widthMm }} mm.
+                      </p>
+                    } @else {
+                      <p class="text-[9px] text-on-surface-variant/50 leading-tight mt-0.5">
+                        Prints at {{ barcodeWidthMm(el) | number: '1.1-1' }} mm. You can also drag the barcode's right edge.
+                      </p>
+                    }
+                  </label>
+                }
+                <div class="flex flex-col gap-1">
                   @if (barcodeOverflows(el)) {
                     <p class="text-[9px] text-error leading-tight mt-0.5" data-testid="bar-width-overflow">
                       Runs past the right edge of the label. Move it left or pick a narrower width.
                     </p>
-                  } @else {
+                  } @else if (barcodeCustomWidth(el) === null) {
                     <p class="text-[9px] text-on-surface-variant/50 leading-tight mt-0.5">
                       Thicker bars, same height. Widths are for a barcode like {{ previewSku }}.
                     </p>
                   }
-                </label>
+                </div>
               }
 
               <label class="flex items-center justify-between gap-2">

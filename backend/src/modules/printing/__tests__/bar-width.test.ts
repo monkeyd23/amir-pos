@@ -45,8 +45,34 @@ describe('barWidthDots', () => {
   it('keeps a chosen width inside 1 to 6 dots', () => {
     const el = (n: number): LabelElement => ({ id: 'b', type: 'barcode', xMm: 0, yMm: 0, barWidthDots: n });
     expect(barWidthDots(el(3))).toBe(3);
-    expect(barWidthDots(el(0))).toBe(1);
+    expect(barWidthDots(el(0))).toBe(2); // 0 means unset
     expect(barWidthDots(el(40))).toBe(6);
+  });
+});
+
+describe('a typed width on a thermal printer', () => {
+  // 100000123 is 101 Code 128 modules: 2 dots = 25.3 mm, 3 dots = 37.9 mm at 203 dpi.
+  const el = (widthMm: number, extra: Partial<LabelElement> = {}): LabelElement => ({
+    id: 'b', type: 'barcode', xMm: 0, yMm: 0, widthMm, ...extra,
+  });
+
+  it('prints the widest whole-dot step that fits inside it', () => {
+    expect(barWidthDots(el(32), '100000123', 203)).toBe(2);
+    expect(barWidthDots(el(38), '100000123', 203)).toBe(3);
+    expect(barWidthDots(el(45), '100000123', 203)).toBe(3);
+  });
+
+  it('never goes below 1 dot or above 6', () => {
+    expect(barWidthDots(el(5), '100000123', 203)).toBe(1);
+    expect(barWidthDots(el(400), '100000123', 203)).toBe(6);
+  });
+
+  it('gives way to an explicit step', () => {
+    expect(barWidthDots(el(45, { barWidthDots: 2 }), '100000123', 203)).toBe(2);
+  });
+
+  it('reaches the TSPL command', async () => {
+    expect((await render('tspl', { widthMm: 40 })).toString()).toContain(',0,3,3,"100000123"');
   });
 });
 
@@ -85,6 +111,11 @@ describe('PDF driver', () => {
   it('uses the set bar width in the profile dots', () => {
     expect(barcodeUnitMm(el(3), 101, 50, 203)).toBeCloseTo(0.375, 3);
     expect(barcodeUnitMm(el(3), 101, 50, 300)).toBeCloseTo(0.254, 3);
+  });
+
+  it('prints a typed width exactly', () => {
+    const typed: LabelElement = { id: 'b', type: 'barcode', xMm: 8, yMm: 0, widthMm: 32 };
+    expect(barcodeUnitMm(typed, 101, 50, 203) * 101).toBeCloseTo(32, 3);
   });
 
   it('keeps auto-fitting when no bar width is set', () => {

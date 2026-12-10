@@ -50,7 +50,7 @@ interface LabelElement {
   fontSizePt?: number;
   weight?: TextWeight;
   align?: TextAlign;
-  widthMm?: number;
+  widthMm?: number | null;
   underline?: boolean;
   content?: string;
   barcodeType?: BarcodeType;
@@ -490,7 +490,8 @@ export class LabelDesignerComponent implements OnInit {
   elementPixelWidth(el: LabelElement): number {
     if (el.type === 'barcode') {
       if (el.barcodeType === 'qr') return (el.barcodeHeightMm ?? 10) * this.scale;
-      return this.barcodeWidthMm(el) * this.scale;
+      // A typed width is the frame staff drag; the bars inside show what really prints.
+      return Math.max(this.barcodeWidthMm(el), this.barcodeCustomWidth(el) ?? 0) * this.scale;
     }
     if (el.widthMm) return el.widthMm * this.scale;
     const chars = Math.max(1, this.previewText(el).length);
@@ -511,22 +512,34 @@ export class LabelDesignerComponent implements OnInit {
   }
 
   // ─── Barcode width ───────────────────────────────────────────
+  // A barcode is sized either by a step (`barWidthDots`, 1x to 6x) or by a
+  // width typed in mm (`widthMm`, "Custom"). See `barcode-width.ts` for what
+  // each printer actually prints.
 
-  private barcodeWidthInput(el: LabelElement, barWidthDots = el.barWidthDots): BarcodeWidthInput {
+  private barcodeWidthInput(
+    el: LabelElement,
+    size: { barWidthDots?: number | null; widthMm?: number | null } = el,
+  ): BarcodeWidthInput {
     return {
       driver: this.profile?.driver ?? 'tspl',
       dpi: this.profile?.dpi ?? 203,
       type: (el.barcodeType ?? 'code128') as LinearBarcodeType,
       text: PREVIEW_DATA.sku,
-      barWidthDots,
+      barWidthDots: size.barWidthDots,
+      widthMm: size.widthMm,
       labelWidthMm: this.template?.widthMm ?? 50,
       xMm: el.xMm,
     };
   }
 
   /** How wide the preview barcode prints, in mm. */
-  barcodeWidthMm(el: LabelElement, barWidthDots = el.barWidthDots): number {
-    return barcodeWidthMm(this.barcodeWidthInput(el, barWidthDots));
+  barcodeWidthMm(el: LabelElement): number {
+    return barcodeWidthMm(this.barcodeWidthInput(el));
+  }
+
+  /** The typed width, when the barcode is sized by mm rather than a step. */
+  barcodeCustomWidth(el: LabelElement): number | null {
+    return !el.barWidthDots && el.widthMm ? el.widthMm : null;
   }
 
   /** Repeating bar pattern drawn at the printed module width, so thicker bars look thicker. */
@@ -548,25 +561,66 @@ export class LabelDesignerComponent implements OnInit {
     return this.profile?.driver === 'pdf';
   }
 
-  barWidthValue(el: LabelElement): number | null {
+  /** Whole printer dots per bar, so a typed width may print narrower. */
+  get barWidthSnaps(): boolean {
+    return this.profile?.driver !== 'pdf';
+  }
+
+  barWidthValue(el: LabelElement): number | 'custom' | null {
     if (el.barWidthDots) return el.barWidthDots;
+    if (el.widthMm) return 'custom';
     return this.barWidthHasAuto ? null : DEFAULT_BAR_WIDTH_DOTS;
   }
 
-  setBarWidth(el: LabelElement, value: number | null): void {
-    el.barWidthDots = value;
+  setBarWidth(el: LabelElement, value: number | 'custom' | null): void {
+    if (value === 'custom') {
+      // Start from what prints now (rounded up, so it still fits), so picking
+      // Custom changes nothing until edited.
+      el.widthMm = Math.ceil(this.barcodeWidthMm(el) * 10) / 10;
+      el.barWidthDots = null;
+    } else {
+      el.barWidthDots = value;
+      el.widthMm = null;
+    }
+  }
+
+  setBarcodeCustomWidth(el: LabelElement, mm: number | null): void {
+    if (mm == null || !Number.isFinite(mm)) return;
+    el.widthMm = Math.min(200, Math.max(5, Math.round(mm * 10) / 10));
+    el.barWidthDots = null;
   }
 
   barWidthOptionLabel(el: LabelElement, dots: number | null): string {
-    const mm = this.barcodeWidthMm(el, dots);
+    const mm = barcodeWidthMm(this.barcodeWidthInput(el, { barWidthDots: dots }));
     const name = dots === null ? 'Auto' : `${dots}x`;
     const standard = dots === null || (dots === DEFAULT_BAR_WIDTH_DOTS && !this.barWidthHasAuto) ? ' (standard)' : '';
     const tooWide = el.xMm + mm > (this.template?.widthMm ?? 50) ? ', too wide' : '';
     return `${name} · ${mm.toFixed(1)} mm${standard}${tooWide}`;
   }
 
+  /** A typed width the printer prints noticeably narrower (half a mm or more). */
+  barcodeSnapped(el: LabelElement): boolean {
+    const typed = this.barcodeCustomWidth(el);
+    return typed !== null && typed - this.barcodeWidthMm(el) >= 0.5;
+  }
+
   barcodeOverflows(el: LabelElement): boolean {
     return el.barcodeType !== 'qr' && el.xMm + this.barcodeWidthMm(el) > (this.template?.widthMm ?? 50);
+  }
+
+  /** Drag the right edge of a selected barcode to type its width with the mouse. */
+  startBarcodeResize(el: LabelElement, event: PointerEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const startX = event.clientX;
+    const startMm = this.barcodeCustomWidth(el) ?? this.barcodeWidthMm(el);
+    const move = (e: PointerEvent) => this.setBarcodeCustomWidth(el, startMm + (e.clientX - startX) / this.scale);
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
   }
 
   readonly barWidthChoices = BAR_WIDTH_CHOICES;

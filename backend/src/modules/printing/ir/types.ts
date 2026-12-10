@@ -54,7 +54,10 @@ export interface LabelElement {
   fontSizePt?: number;
   weight?: TextWeight;
   align?: TextAlign;
-  /** Optional bounding width (mm) — used for alignment within a text box. */
+  /**
+   * Optional bounding width (mm): alignment box for text; for a barcode, the
+   * width typed in the designer (exact on PDF, widest fitting step on thermal).
+   */
   widthMm?: number;
   underline?: boolean;
   /** Static text for `brand`, `text`, or as a prefix for `price`. */

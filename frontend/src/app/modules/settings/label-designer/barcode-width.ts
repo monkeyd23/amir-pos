@@ -6,7 +6,10 @@
  * Mirrors the backend drivers: a linear barcode prints `barWidthDots` printer
  * dots per module (2 when unset), and the PDF driver, when nothing is set,
  * auto-fits a module between 0.19 and 0.33 mm (`barcodeUnitMm` in
- * `backend/src/modules/printing/drivers/pdf.driver.ts`).
+ * `backend/src/modules/printing/drivers/pdf.driver.ts`). A width typed in mm
+ * (`widthMm`) prints exactly on PDF; a thermal printer prints the widest
+ * whole-dot step that fits inside it (`backend/src/modules/printing/ir/barWidth.ts`),
+ * because bars that are not all the same whole number of dots do not scan reliably.
  */
 
 export type LinearBarcodeType = 'code128' | 'code39' | 'ean13' | 'ean8' | 'upca';
@@ -62,28 +65,45 @@ export interface BarcodeWidthInput {
   dpi: number;
   type: LinearBarcodeType;
   text: string;
-  /** The element's setting; null/undefined means "standard". */
+  /** The element's step; null/undefined means "standard" (or the typed width). */
   barWidthDots?: number | null;
+  /** A width typed in mm, used when no step is set. */
+  widthMm?: number | null;
   labelWidthMm: number;
   xMm: number;
 }
 
 /** Width of one module in mm, as the profile's driver will print it. */
 export function barcodeModuleMm(input: BarcodeWidthInput): number {
+  if (input.driver === 'pdf' && !input.barWidthDots) return pdfModuleMm(input);
+  return (barcodeDots(input) * 25.4) / (input.dpi || 203);
+}
+
+/** Dots per module as a printer that can only print whole dots will print it. */
+function barcodeDots(input: BarcodeWidthInput): number {
   const dpi = input.dpi || 203;
-  if (input.driver === 'pdf' && !input.barWidthDots) {
-    const availMm = Math.max(10, input.labelWidthMm - input.xMm - 2);
-    const modules = barcodeModules(input.type, input.text);
-    return Math.max(0.19, Math.min(0.33, availMm / modules));
-  }
   let dots = input.barWidthDots ?? DEFAULT_BAR_WIDTH_DOTS;
+  if (!input.barWidthDots && input.widthMm) {
+    const modules = barcodeModules(input.type, input.text, codeRatio(input.driver));
+    dots = Math.floor((input.widthMm * dpi) / 25.4 / modules);
+  }
+  dots = Math.min(6, Math.max(1, dots));
   // ESC/POS cannot go below 2 dots per module.
   if (input.driver === 'escpos-label') dots = Math.max(2, dots);
-  return (dots * 25.4) / dpi;
+  return dots;
+}
+
+function codeRatio(driver: string): number {
+  return driver === 'epl2' ? 2 : 3;
+}
+
+function pdfModuleMm(input: BarcodeWidthInput): number {
+  if (input.widthMm) return input.widthMm / barcodeModules(input.type, input.text);
+  const availMm = Math.max(10, input.labelWidthMm - input.xMm - 2);
+  return Math.max(0.19, Math.min(0.33, availMm / barcodeModules(input.type, input.text)));
 }
 
 /** Printed width of the bars in mm. */
 export function barcodeWidthMm(input: BarcodeWidthInput): number {
-  const ratio = input.driver === 'epl2' ? 2 : 3;
-  return barcodeModules(input.type, input.text, ratio) * barcodeModuleMm(input);
+  return barcodeModules(input.type, input.text, codeRatio(input.driver)) * barcodeModuleMm(input);
 }
