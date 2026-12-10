@@ -41,6 +41,7 @@ const labelElementSchema = z.object({
   barcodeType: barcodeTypeEnum.optional().nullable(),
   barcodeHeightMm: z.number().positive().max(500).optional().nullable(),
   showBarcodeText: z.boolean().optional().nullable(),
+  barWidthDots: z.number().int().min(1).max(6).optional().nullable(),
 });
 
 // ─── Connection schema ──────────────────────────────────────────

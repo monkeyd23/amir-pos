@@ -11,6 +11,7 @@ import {
   LabelElement,
   LabelTemplate,
 } from '../ir/types';
+import { barWidthDots } from '../ir/barWidth';
 import { asciiSanitize, resolveElementText } from '../ir/resolveText';
 
 /**
@@ -80,8 +81,8 @@ function renderBarcode(el: LabelElement, data: LabelData, dpi: number): string[]
   const type: BarcodeType = el.barcodeType ?? 'code128';
 
   // ^BY module_width,wide_bar_ratio,bar_height
-  // We use module_width=2 dots and wide:narrow ratio=3.0 — standard.
-  const by = `^BY2,3,${heightDots}`;
+  // Module width comes from the element (2 dots unless widened), wide:narrow ratio 3.0.
+  const by = `^BY${barWidthDots(el)},3,${heightDots}`;
   const fo = `^FO${x},${y}`;
   const fd = `^FD${sku}^FS`;
 

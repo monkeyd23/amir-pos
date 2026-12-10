@@ -136,11 +136,9 @@
                 >
                   @if (el.type === 'barcode') {
                     <div class="flex flex-col items-center justify-center h-full">
-                      <div class="flex gap-[1px] h-full flex-1 items-center">
-                        @for (i of [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35]; track i) {
-                          <div [style.width.px]="(i % 3 === 0 ? 2 : 1)" [style.height.px]="(el.barcodeHeightMm ?? 10) * scale" class="bg-black"></div>
-                        }
-                      </div>
+                      <div class="w-full" data-testid="barcode-bars"
+                        [style.height.px]="(el.barcodeHeightMm ?? 10) * scale"
+                        [style.background]="barcodePattern(el)"></div>
                       @if (el.showBarcodeText !== false) {
                         <div class="text-black mt-1" [style.font-size.px]="scale > 3 ? scale * 3 : 8">{{ previewText({ id: 'sku', type: 'sku', xMm: 0, yMm: 0 }) }}</div>
                       }
@@ -335,6 +333,30 @@
                 <input type="number" min="2" max="50" step="0.5" [(ngModel)]="el.barcodeHeightMm"
                   class="px-2 py-1.5 text-xs font-mono bg-surface-container-lowest text-on-surface border border-outline-variant/15 rounded focus:border-primary focus:outline-none" />
               </label>
+
+              @if (el.barcodeType !== 'qr') {
+                <label class="flex flex-col gap-1">
+                  <span class="text-[10px] font-body text-on-surface-variant uppercase tracking-wider">Barcode Width</span>
+                  <select [ngModel]="barWidthValue(el)" (ngModelChange)="setBarWidth(el, $event)" data-testid="bar-width"
+                    class="px-2 py-1.5 text-xs font-body bg-surface-container-lowest text-on-surface border border-outline-variant/15 rounded focus:border-primary focus:outline-none">
+                    @if (barWidthHasAuto) {
+                      <option [ngValue]="null">{{ barWidthOptionLabel(el, null) }}</option>
+                    }
+                    @for (n of barWidthChoices; track n) {
+                      <option [ngValue]="n">{{ barWidthOptionLabel(el, n) }}</option>
+                    }
+                  </select>
+                  @if (barcodeOverflows(el)) {
+                    <p class="text-[9px] text-error leading-tight mt-0.5" data-testid="bar-width-overflow">
+                      Runs past the right edge of the label. Move it left or pick a narrower width.
+                    </p>
+                  } @else {
+                    <p class="text-[9px] text-on-surface-variant/50 leading-tight mt-0.5">
+                      Thicker bars, same height. Widths are for a barcode like {{ previewSku }}.
+                    </p>
+                  }
+                </label>
+              }
 
               <label class="flex items-center justify-between gap-2">
                 <span class="text-[10px] font-body text-on-surface-variant uppercase tracking-wider">Show Number Below</span>

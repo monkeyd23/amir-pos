@@ -1,6 +1,14 @@
 import { Component, ElementRef, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import {
+  BAR_WIDTH_CHOICES,
+  BarcodeWidthInput,
+  DEFAULT_BAR_WIDTH_DOTS,
+  LinearBarcodeType,
+  barcodeModuleMm,
+  barcodeWidthMm,
+} from './barcode-width';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CdkDrag, CdkDragEnd } from '@angular/cdk/drag-drop';
 import { ApiService } from '../../../core/services/api.service';
@@ -48,6 +56,8 @@ interface LabelElement {
   barcodeType?: BarcodeType;
   barcodeHeightMm?: number;
   showBarcodeText?: boolean;
+  /** Narrow-bar width in printer dots (1-6); unset prints the standard width. */
+  barWidthDots?: number | null;
 }
 
 interface LabelTemplateRow {
@@ -112,7 +122,7 @@ const ELEMENT_TYPE_LABELS: Record<LabelElementType, string> = {
 const PREVIEW_DATA = {
   productName: 'Slim Fit Denim',
   variantLabel: 'M / Indigo',
-  sku: '2009676797946',
+  sku: '100000123',
   lotCode: 'LOT-2026-04-001',
   price: 4299,
   mrp: 4799,
@@ -479,8 +489,8 @@ export class LabelDesignerComponent implements OnInit {
 
   elementPixelWidth(el: LabelElement): number {
     if (el.type === 'barcode') {
-      // Rough approximation: 40 mm wide Code 128 / QR
-      return 40 * this.scale;
+      if (el.barcodeType === 'qr') return (el.barcodeHeightMm ?? 10) * this.scale;
+      return this.barcodeWidthMm(el) * this.scale;
     }
     if (el.widthMm) return el.widthMm * this.scale;
     const chars = Math.max(1, this.previewText(el).length);
@@ -499,6 +509,68 @@ export class LabelDesignerComponent implements OnInit {
   elementFontSizePx(el: LabelElement): number {
     return this.ptToCssPx(el.fontSizePt ?? 12);
   }
+
+  // ─── Barcode width ───────────────────────────────────────────
+
+  private barcodeWidthInput(el: LabelElement, barWidthDots = el.barWidthDots): BarcodeWidthInput {
+    return {
+      driver: this.profile?.driver ?? 'tspl',
+      dpi: this.profile?.dpi ?? 203,
+      type: (el.barcodeType ?? 'code128') as LinearBarcodeType,
+      text: PREVIEW_DATA.sku,
+      barWidthDots,
+      labelWidthMm: this.template?.widthMm ?? 50,
+      xMm: el.xMm,
+    };
+  }
+
+  /** How wide the preview barcode prints, in mm. */
+  barcodeWidthMm(el: LabelElement, barWidthDots = el.barWidthDots): number {
+    return barcodeWidthMm(this.barcodeWidthInput(el, barWidthDots));
+  }
+
+  /** Repeating bar pattern drawn at the printed module width, so thicker bars look thicker. */
+  barcodePattern(el: LabelElement): string {
+    const m = barcodeModuleMm(this.barcodeWidthInput(el)) * this.scale;
+    const stops: string[] = [];
+    let at = 0;
+    // A fixed bar/space rhythm (in modules); the real symbol is encoded by the printer.
+    [2, 1, 1, 2, 3, 1, 1, 1, 2, 3, 1, 2, 1, 1, 4, 1].forEach((w, i) => {
+      const colour = i % 2 === 0 ? '#000' : 'transparent';
+      stops.push(`${colour} ${at * m}px ${(at + w) * m}px`);
+      at += w;
+    });
+    return `repeating-linear-gradient(90deg, ${stops.join(', ')})`;
+  }
+
+  /** The PDF printer auto-fits until a width is chosen; thermal printers default to 2 dots. */
+  get barWidthHasAuto(): boolean {
+    return this.profile?.driver === 'pdf';
+  }
+
+  barWidthValue(el: LabelElement): number | null {
+    if (el.barWidthDots) return el.barWidthDots;
+    return this.barWidthHasAuto ? null : DEFAULT_BAR_WIDTH_DOTS;
+  }
+
+  setBarWidth(el: LabelElement, value: number | null): void {
+    el.barWidthDots = value;
+  }
+
+  barWidthOptionLabel(el: LabelElement, dots: number | null): string {
+    const mm = this.barcodeWidthMm(el, dots);
+    const name = dots === null ? 'Auto' : `${dots}x`;
+    const standard = dots === null || (dots === DEFAULT_BAR_WIDTH_DOTS && !this.barWidthHasAuto) ? ' (standard)' : '';
+    const tooWide = el.xMm + mm > (this.template?.widthMm ?? 50) ? ', too wide' : '';
+    return `${name} · ${mm.toFixed(1)} mm${standard}${tooWide}`;
+  }
+
+  barcodeOverflows(el: LabelElement): boolean {
+    return el.barcodeType !== 'qr' && el.xMm + this.barcodeWidthMm(el) > (this.template?.widthMm ?? 50);
+  }
+
+  readonly barWidthChoices = BAR_WIDTH_CHOICES;
+  readonly previewSku = PREVIEW_DATA.sku;
 
   labelForType(type: LabelElementType): string {
     return ELEMENT_TYPE_LABELS[type];

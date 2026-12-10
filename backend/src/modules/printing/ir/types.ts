@@ -64,6 +64,11 @@ export interface LabelElement {
   barcodeType?: BarcodeType;
   barcodeHeightMm?: number;
   showBarcodeText?: boolean;
+  /**
+   * Narrow-bar width in printer dots (1-6). Widens a linear barcode
+   * horizontally; unset prints the standard 2 dots. See `ir/barWidth.ts`.
+   */
+  barWidthDots?: number;
 }
 
 /**
