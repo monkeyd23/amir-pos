@@ -42,6 +42,8 @@ import {
 } from './dashboard.models';
 import { DrillPanelComponent, DrillRequest } from './drill-panel.component';
 import { ActionKind, ActionPanelComponent } from './action-panel.component';
+import { RangeCalendarComponent } from './range-calendar.component';
+import { DateRange, daysInRange } from './calendar-month';
 
 interface ApiResponse<T> {
   success: boolean;
@@ -69,6 +71,7 @@ const PERIODS: { id: DashboardPeriod; label: string }[] = [
     InrPipe,
     IndianNumberPipe,
     DdMmYyyyPipe,
+    RangeCalendarComponent,
     DrillPanelComponent,
     ActionPanelComponent,
   ],
@@ -247,6 +250,22 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.selection.set({ period: p });
     this.loading.set(true);
     this.load();
+  }
+
+  /** The typed custom dates as 'YYYY-MM-DD', for the calendar (null while unparseable). */
+  readonly calendarFrom = computed(() => parseDdMmYyyy(this.customFrom()));
+  readonly calendarTo = computed(() => parseDdMmYyyy(this.customTo()));
+  readonly customDays = computed(() => {
+    const from = this.calendarFrom();
+    const to = this.calendarTo();
+    return from && to && from <= to ? daysInRange(from, to) : 0;
+  });
+
+  /** A click on the calendar fills the From / To boxes; Show applies them. */
+  pickCalendarRange(range: DateRange): void {
+    this.customFrom.set(range.from ? formatDdMmYyyy(range.from) : '');
+    this.customTo.set(range.to ? formatDdMmYyyy(range.to) : '');
+    this.customError.set(null);
   }
 
   applyCustom(): void {

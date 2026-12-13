@@ -108,6 +108,14 @@
         class="flex w-full flex-wrap items-end gap-3 rounded-xl bg-surface-container-low p-3 ring-1 ring-outline-variant/15"
         (ngSubmit)="applyCustom()"
       >
+        <div class="w-full">
+          <app-range-calendar
+            [from]="calendarFrom()"
+            [to]="calendarTo()"
+            [max]="data()?.meta?.businessDate ?? null"
+            (rangeChange)="pickCalendarRange($event)"
+          />
+        </div>
         <label class="flex flex-col gap-1 text-[12px] text-on-surface-variant">
           From
           <input
@@ -133,6 +141,13 @@
         <button type="submit" class="rounded-lg bg-primary-container px-4 py-2 text-sm font-semibold text-on-primary-container">
           Show
         </button>
+        @if (calendarFrom() && calendarTo()) {
+          <span class="pb-2 text-[12px] text-on-surface-variant" data-testid="custom-days">
+            {{ customDays() }} day{{ customDays() === 1 ? '' : 's' }}
+          </span>
+        } @else if (calendarFrom()) {
+          <span class="pb-2 text-[12px] text-on-surface-variant">Now pick the last day</span>
+        }
         @if (customError()) {
           <p class="w-full text-[12px] text-rose-300">{{ customError() }}</p>
         }
