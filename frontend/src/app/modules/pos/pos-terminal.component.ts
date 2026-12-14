@@ -1,7 +1,7 @@
 import { Component, OnInit, OnDestroy, ViewChild, ElementRef, AfterViewInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { FloorGap, RETURN_REASONS, canSeeLandingCost, floorGap, formatIstDate, maxDiscountOnMrpPct, returnWindowClosedMessage } from '@clothing-erp/shared';
+import { AlternativesGrid, ArticleAlternatives, FloorGap, RETURN_REASONS, alternativesGrid, canSeeAlternatives, canSeeLandingCost, floorGap, formatIstDate, maxDiscountOnMrpPct, returnWindowClosedMessage } from '@clothing-erp/shared';
 import { RouterModule, Router, ActivatedRoute } from '@angular/router';
 import { Subject, debounceTime, distinctUntilChanged, forkJoin, takeUntil, switchMap, of } from 'rxjs';
 import { ApiService } from '../../core/services/api.service';
@@ -1340,7 +1340,8 @@ export class PosTerminalComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   removeFromCart(index: number): void {
-    this.cart.splice(index, 1);
+    const [removed] = this.cart.splice(index, 1);
+    if (removed && removed.variantId === this.altOpenFor) this.altOpenFor = null;
     this.refreshCartOffers();
   }
 
@@ -2314,6 +2315,54 @@ export class PosTerminalComponent implements OnInit, OnDestroy, AfterViewInit {
    *  applies the same rule, so this only decides what the screen asks for. */
   get showsLandingCost(): boolean {
     return canSeeLandingCost(this.currentUser?.role);
+  }
+
+  // ─── KAN-34: other sizes and colours of a line's article ───
+  // Stock viewing only: nothing here ever adds to the bill.
+
+  /** The line whose alternatives are open, by variant. */
+  altOpenFor: number | null = null;
+  altLoading = false;
+  altError: string | null = null;
+  alt: ArticleAlternatives | null = null;
+  altGrid: AlternativesGrid | null = null;
+
+  /** Owner and Manager only; the server applies the same rule. */
+  get showsAlternatives(): boolean {
+    return canSeeAlternatives(this.currentUser?.role);
+  }
+
+  toggleAlternatives(item: CartItem): void {
+    if (this.altOpenFor === item.variantId) {
+      this.altOpenFor = null;
+      return;
+    }
+    this.altOpenFor = item.variantId;
+    this.alt = null;
+    this.altGrid = null;
+    this.altError = null;
+    if (this.isOffline) {
+      this.altError = 'Other sizes need a connection. Billing still works offline.';
+      return;
+    }
+    this.altLoading = true;
+    const variantId = item.variantId;
+    this.api
+      .get<ApiResponse<ArticleAlternatives>>(`/pos/variants/${variantId}/alternatives`)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (res) => {
+          if (this.altOpenFor !== variantId) return;
+          this.altLoading = false;
+          this.alt = res.data;
+          this.altGrid = alternativesGrid(res.data.variants);
+        },
+        error: (err) => {
+          if (this.altOpenFor !== variantId) return;
+          this.altLoading = false;
+          this.altError = err?.error?.error || 'Could not load the other sizes.';
+        },
+      });
   }
 
   /** KAN-23: fetch the landing price again for lines that came back without

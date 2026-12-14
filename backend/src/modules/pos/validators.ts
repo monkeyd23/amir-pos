@@ -197,3 +197,9 @@ export const quoteSchema = z.object({
     payments: checkoutSchema.shape.body.shape.payments.optional().default([]),
   }),
 });
+
+export const variantIdParamSchema = z.object({
+  params: z.object({
+    variantId: z.string().regex(/^\d+$/),
+  }),
+});
