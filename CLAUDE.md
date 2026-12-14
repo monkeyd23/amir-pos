@@ -398,6 +398,14 @@ then article), never the purchase cost. Screen only: checkout sends barcodes and
 quantities, held bills are saved without it (resume fetches it again), and no
 bill prints it. The mobile POS catalog does not carry it.
 
+### 7l. Other sizes and colours at the till are Owner and Manager only (KAN-34)
+A "Sizes" button on each billing line opens a stock grid (colours down, sizes
+across) of every active variant of the same article, matched on `articleCode`
+(`GET /pos/variants/:variantId/alternatives`, `pos/alternatives.ts`). Stock
+viewing only: nothing is added to the bill from it. The SERVER gates it with
+`canSeeAlternatives` in `shared/src/pos-alternatives.ts`, which also builds the
+grid. Sizes follow Settings → Sizes order, then letter sizes, numbers, Free.
+
 ### 8. ts-node-dev sometimes misses file changes
 If you edit a file and don't see `[INFO] Restarting` in the backend log, force a restart. The `--respawn` flag isn't perfectly reliable. `touch` doesn't always work; you may need to modify file content (add/remove a blank line).
 

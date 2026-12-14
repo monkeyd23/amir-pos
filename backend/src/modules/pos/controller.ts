@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { AuthRequest } from '../../middleware/auth';
 import { posService } from './service';
+import { articleAlternatives } from './alternatives';
 import { getSetting } from '../settings/service';
 import {
   DEFAULT_UPI_CONFIG,
@@ -144,6 +145,15 @@ export class PosController {
         req.user!.role
       );
       res.json({ success: true, data: variant });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async alternatives(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const data = await articleAlternatives(Number(req.params.variantId), req.user!.branchId);
+      res.json({ success: true, data });
     } catch (error) {
       next(error);
     }

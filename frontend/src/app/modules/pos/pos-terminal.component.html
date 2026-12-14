@@ -476,6 +476,20 @@
                         @if (item.color) {
                           <p class="mt-1 text-[10px] text-on-surface-variant/70">{{ item.color }}</p>
                         }
+                        <!-- KAN-34: other sizes and colours in stock, Owner and Manager only. -->
+                        @if (showsAlternatives) {
+                          <button type="button" data-testid="line-alternatives"
+                            (click)="toggleAlternatives(item)"
+                            [attr.aria-expanded]="altOpenFor === item.variantId"
+                            title="See this article's other sizes and colours in stock"
+                            class="mt-1 inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors"
+                            [class]="altOpenFor === item.variantId
+                              ? 'bg-primary-container/30 text-primary'
+                              : 'text-on-surface-variant/70 hover:bg-surface-container-high hover:text-on-surface'">
+                            <span class="material-symbols-outlined text-[13px]">apps</span>
+                            Sizes
+                          </button>
+                        }
                       </td>
                       <!-- Agent dropdown -->
                       <td class="px-2 py-3 text-center">
@@ -612,6 +626,73 @@
                         </button>
                       </td>
                     </tr>
+                    @if (altOpenFor === item.variantId) {
+                      <tr class="bg-surface-container-low/60" data-testid="alternatives-row">
+                        <td colspan="8" class="px-4 pb-4 pt-2">
+                          <div class="flex flex-wrap items-baseline justify-between gap-2">
+                            <p class="text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
+                              Sizes and colours in stock
+                              @if (alt) { <span class="normal-case tracking-normal font-normal">· {{ alt.productName }} · Article {{ alt.articleCode }}</span> }
+                            </p>
+                            <button type="button" (click)="altOpenFor = null" class="text-[11px] font-semibold text-on-surface-variant hover:text-on-surface">Close</button>
+                          </div>
+                          @if (altLoading) {
+                            <p class="mt-2 text-xs text-on-surface-variant">Checking stock…</p>
+                          } @else if (altError) {
+                            <p class="mt-2 text-xs text-error">{{ altError }}</p>
+                          } @else if (altGrid && alt) {
+                            <div class="mt-2 overflow-x-auto">
+                              <table class="text-xs" data-testid="alternatives-grid">
+                                <thead>
+                                  <tr>
+                                    <th class="pr-3 py-1 text-left font-semibold text-on-surface-variant/70"></th>
+                                    @for (size of altGrid.sizes; track $index) {
+                                      <th class="min-w-[3.25rem] px-1 py-1 text-center font-mono font-bold text-on-surface">{{ size || '—' }}</th>
+                                    }
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  @for (color of altGrid.colors; track color; let r = $index) {
+                                    <tr>
+                                      <td class="whitespace-nowrap pr-3 py-1 text-on-surface-variant">{{ color || 'No colour' }}</td>
+                                      @for (cell of altGrid.cells[r]; track $index) {
+                                        <td class="px-1 py-1 text-center">
+                                          @if (cell) {
+                                            <div class="rounded-md px-1.5 py-1 leading-tight"
+                                              [attr.data-variant]="cell.variantId"
+                                              [title]="cell.barcode + ' · ' + formatCurrency(cell.price) + (cell.clearance ? ' · Clearance' : '')"
+                                              [class]="cell.variantId === alt.variantId
+                                                ? 'ring-2 ring-primary bg-primary-container/20'
+                                                : cell.stock > 0 ? 'bg-emerald-500/10 ring-1 ring-emerald-400/30' : 'bg-surface-container-lowest ring-1 ring-outline-variant/15'">
+                                              <span class="block text-sm font-bold"
+                                                [class]="cell.stock > 0 ? 'text-on-surface' : 'text-on-surface-variant/40'">{{ cell.stock }}</span>
+                                              @if (cell.stockElsewhere > 0) {
+                                                <!-- On hand at the shop's other branches together. -->
+                                                <span class="block text-[9px] text-on-surface-variant/70">+{{ cell.stockElsewhere }} elsewhere</span>
+                                              }
+                                              @if (cell.clearance) {
+                                                <span class="block text-[9px] font-bold uppercase text-error">Clearance</span>
+                                              } @else if (cell.price !== item.unitPrice) {
+                                                <span class="block text-[9px] text-on-surface-variant/70">{{ formatCurrency(cell.price) }}</span>
+                                              }
+                                            </div>
+                                          } @else {
+                                            <span class="text-on-surface-variant/30">—</span>
+                                          }
+                                        </td>
+                                      }
+                                    </tr>
+                                  }
+                                </tbody>
+                              </table>
+                            </div>
+                            <p class="mt-2 text-[10px] text-on-surface-variant/60">
+                              Pieces on hand at this branch. The outlined one is on the bill. To sell another, scan that piece.
+                            </p>
+                          }
+                        </td>
+                      </tr>
+                    }
                   }
                 </tbody>
               </table>

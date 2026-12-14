@@ -14,7 +14,9 @@ import {
   checkUpiPaymentSchema,
   evaluateCartSchema,
   quickCreateProductSchema,
+  variantIdParamSchema,
 } from './validators';
+import { ALTERNATIVES_ROLES } from '@clothing-erp/shared';
 
 const router = Router();
 
@@ -36,6 +38,14 @@ router.get('/upi/:intentId/status', validate(checkUpiPaymentSchema), posControll
 // Product search & barcode lookup
 router.get('/products/search', posController.searchProducts);
 router.get('/lookup/:barcode', posController.lookupBarcode);
+// KAN-34: the scanned article's other sizes and colours, with stock. Owner and
+// Manager only (`canSeeAlternatives` in shared); stock viewing, never billing.
+router.get(
+  '/variants/:variantId/alternatives',
+  authorize(...ALTERNATIVES_ROLES),
+  validate(variantIdParamSchema),
+  posController.alternatives
+);
 
 // Case B — quick-add a ghost product (physical item with no record) at the counter.
 router.post(
