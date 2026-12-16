@@ -1,16 +1,18 @@
 import prisma from '../../config/database';
 import { AppError } from '../../middleware/errorHandler';
-import { slugify, getPagination, buildPaginationMeta } from '../../utils/helpers';
+import { slugify } from '../../utils/helpers';
 
 interface ListBrandsQuery {
   search?: string;
-  page?: string;
-  limit?: string;
 }
 
+/**
+ * Every active brand, A to Z. Not paginated: the brand pickers (new product,
+ * product filters, offers, Settings) each need the whole list, and it used to
+ * stop at 20, so any brand past the 20th alphabetically could not be picked
+ * (KAN-35). Categories, sizes and colours are listed whole the same way.
+ */
 export const listBrands = async (query: ListBrandsQuery) => {
-  const { page, limit, skip } = getPagination(query);
-
   const where: any = { isActive: true };
 
   if (query.search) {
@@ -20,17 +22,9 @@ export const listBrands = async (query: ListBrandsQuery) => {
     ];
   }
 
-  const [brands, total] = await Promise.all([
-    prisma.brand.findMany({
-      where,
-      skip,
-      take: limit,
-      orderBy: { name: 'asc' },
-    }),
-    prisma.brand.count({ where }),
-  ]);
+  const brands = await prisma.brand.findMany({ where, orderBy: { name: 'asc' } });
 
-  return { brands, meta: buildPaginationMeta(page, limit, total) };
+  return { brands, meta: { total: brands.length } };
 };
 
 export const getBrandById = async (id: number) => {
