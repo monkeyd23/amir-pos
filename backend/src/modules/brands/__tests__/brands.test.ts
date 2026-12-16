@@ -28,9 +28,8 @@ const fakeBrand = {
 describe('Brands Module', () => {
   // ─── GET / (list brands) ─────────────────────────────
   describe('GET / (list brands)', () => {
-    it('should list brands with pagination', async () => {
+    it('should list brands', async () => {
       prismaMock.brand.findMany.mockResolvedValue([fakeBrand]);
-      prismaMock.brand.count.mockResolvedValue(1);
 
       const res = await request(app)
         .get(BASE)
@@ -39,6 +38,26 @@ describe('Brands Module', () => {
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(Array.isArray(res.body.data)).toBe(true);
+    });
+
+    // KAN-35: the list stopped at 20, so a brand past the 20th A-to-Z
+    // (SAFE, among 27) never reached the new-product picker.
+    it('returns every active brand, A to Z, not just the first page', async () => {
+      const many = Array.from({ length: 28 }, (_, i) => ({ ...fakeBrand, id: i + 1, name: `Brand ${i + 1}` }));
+      prismaMock.brand.findMany.mockResolvedValue(many);
+
+      const res = await request(app)
+        .get(BASE)
+        .set('Authorization', authHeader(testUsers.cashier));
+
+      expect(res.status).toBe(200);
+      expect(res.body.data).toHaveLength(28);
+      expect(res.body.meta.total).toBe(28);
+      const args = prismaMock.brand.findMany.mock.calls[0][0] as any;
+      expect(args.take).toBeUndefined();
+      expect(args.skip).toBeUndefined();
+      expect(args.where).toEqual({ isActive: true });
+      expect(args.orderBy).toEqual({ name: 'asc' });
     });
   });
 
