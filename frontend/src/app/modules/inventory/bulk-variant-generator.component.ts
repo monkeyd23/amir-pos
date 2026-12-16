@@ -165,17 +165,35 @@ export class BulkVariantGeneratorComponent implements OnInit, OnChanges {
     this.onInputChange();
   }
 
+  /**
+   * The generator's prices follow the Pricing section's Sale Price until
+   * somebody types in the generator's own price box. Deciding that by comparing
+   * against the previous Sale Price broke whenever the Sale Price field was
+   * emptied on the way to a new value: the empty step was skipped, so the
+   * generator kept the last digit left standing (₹9 out of ₹999) and never
+   * followed again (KAN-36).
+   */
+  flatFollowsSalePrice = true;
+  stepFollowsSalePrice = true;
+
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['defaultPrice'] && this.defaultPrice !== null) {
-      // Sync prices if they haven't been manually changed from the previous default
-      const prev = changes['defaultPrice'].previousValue;
-      if (this.flatPrice === null || this.flatPrice === prev) {
-        this.flatPrice = this.defaultPrice;
-      }
-      if (this.stepBase === null || this.stepBase === prev) {
-        this.stepBase = this.defaultPrice;
-      }
+    if (changes['defaultPrice']) {
+      if (this.flatFollowsSalePrice) this.flatPrice = this.defaultPrice;
+      if (this.stepFollowsSalePrice) this.stepBase = this.defaultPrice;
     }
+  }
+
+  /** Typing a price here stops it following the Sale Price; emptying the box resumes it. */
+  onFlatPriceEdited(): void {
+    this.flatFollowsSalePrice = this.flatPrice == null;
+    if (this.flatFollowsSalePrice) this.flatPrice = this.defaultPrice;
+    this.onInputChange();
+  }
+
+  onStepBaseEdited(): void {
+    this.stepFollowsSalePrice = this.stepBase == null;
+    if (this.stepFollowsSalePrice) this.stepBase = this.defaultPrice;
+    this.onInputChange();
   }
 
   toggle(): void {
