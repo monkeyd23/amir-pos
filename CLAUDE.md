@@ -406,6 +406,14 @@ viewing only: nothing is added to the bill from it. The SERVER gates it with
 `canSeeAlternatives` in `shared/src/pos-alternatives.ts`, which also builds the
 grid. Sizes follow Settings → Sizes order, then letter sizes, numbers, Free.
 
+### 7m. Labels print colour by colour (KAN-37)
+Wherever an article's variants are lined up for labels (right after creating a
+product, Restock, Barcodes → Print by article) they print every size of one
+colour, smallest first, before the next colour; colours keep the order they
+were entered. One rule, `colourThenSize` in `shared/src/size-order.ts`, which
+also holds the size order the till's Sizes grid uses (`compareSizes`: Settings
+→ Sizes first, then letter sizes, numbers, Free).
+
 ### 8. ts-node-dev sometimes misses file changes
 If you edit a file and don't see `[INFO] Restarting` in the backend log, force a restart. The `--respawn` flag isn't perfectly reliable. `touch` doesn't always work; you may need to modify file content (add/remove a blank line).
 

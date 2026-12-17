@@ -1,7 +1,6 @@
 import request from 'supertest';
-import { alternativesGrid, canSeeAlternatives, AlternativeVariant } from '@clothing-erp/shared';
+import { alternativesGrid, canSeeAlternatives, AlternativeVariant, fallbackSizeRank } from '@clothing-erp/shared';
 import app from '../../../app';
-import { fallbackSizeRank } from '../alternatives';
 import { prismaMock, testUsers, authHeader } from '../../../__tests__/setup';
 
 /**

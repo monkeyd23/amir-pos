@@ -11,6 +11,7 @@ import { LabelPrintService } from '../../shared/label-print.service';
 import { PageHeaderComponent } from '../../shared/page-header/page-header.component';
 import { VendorPickerComponent } from '../vendors/vendor-picker.component';
 import { operatingBranch, stockForBranch } from './branch-stock';
+import { colourThenSize, compareSizes } from '@clothing-erp/shared';
 
 interface Variant {
   id: number;
@@ -81,7 +82,10 @@ export class RestockComponent implements OnInit, OnDestroy {
   printing = false;
 
   rows: RestockRow[] = [];
-  sortBy: 'size' | 'color' = 'size';
+  /** KAN-37: colour first by default, so labels print every size of one colour together. */
+  sortBy: 'size' | 'color' = 'color';
+  /** The variants in the order they were created, which is the order their colours were entered. */
+  private createdOrder: RestockRow[] = [];
   /** Free-form "set all rows to" quantity — quick-fills the whole lot. */
   bulkQty: number | null = null;
 
@@ -145,6 +149,7 @@ export class RestockComponent implements OnInit, OnDestroy {
         addQty: 0,
         unitCost: defaultUnitCost,
       }));
+    this.createdOrder = [...this.rows];
     this.applySorting();
   }
 
@@ -154,14 +159,16 @@ export class RestockComponent implements OnInit, OnDestroy {
   }
 
   applySorting(): void {
-    this.rows.sort((a, b) => {
-      if (this.sortBy === 'color') {
-        const cc = a.color.localeCompare(b.color);
-        return cc !== 0 ? cc : a.size.localeCompare(b.size);
-      }
-      const sc = a.size.localeCompare(b.size);
-      return sc !== 0 ? sc : a.color.localeCompare(b.color);
-    });
+    const byColour = colourThenSize(this.createdOrder);
+    if (this.sortBy === 'color') {
+      this.rows = byColour;
+      return;
+    }
+    // By size: every colour of the smallest size first, colours in entered order.
+    const colourRank = new Map(byColour.map((r, i) => [r, i]));
+    this.rows = [...this.createdOrder].sort(
+      (a, b) => compareSizes(a.size, b.size) || colourRank.get(a)! - colourRank.get(b)!
+    );
   }
 
   onSortChange(by: 'size' | 'color'): void {

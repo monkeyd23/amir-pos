@@ -2,6 +2,7 @@ import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { colourThenSize } from '@clothing-erp/shared';
 import { Subject, takeUntil, debounceTime, distinctUntilChanged, switchMap, of } from 'rxjs';
 import { ApiService } from '../../core/services/api.service';
 import { NotificationService } from '../../core/services/notification.service';
@@ -169,7 +170,8 @@ export class BarcodesComponent implements OnInit, OnDestroy {
         .subscribe({
           next: (res) => {
             if (this.articleQuery.trim() !== q) return;
-            this.articles = res.data ?? [];
+            // KAN-37: each article's sizes listed (and queued) colour by colour.
+            this.articles = (res.data ?? []).map((a) => ({ ...a, variants: colourThenSize(a.variants) }));
             this.articleSearched = true;
             this.articleLoading = false;
             // One match (an exact article code): open it straight away.

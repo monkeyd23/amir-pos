@@ -154,7 +154,7 @@ export const listProducts = async (query: ListProductsQuery, branchId: number) =
         category: { select: { id: true, name: true, slug: true } },
         variants: {
           where: { isActive: true, ...variantFilter },
-          orderBy: { createdAt: 'asc' },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         },
         // The list flags a product that is on the website without a photo.
         _count: { select: { images: true } },
@@ -274,7 +274,7 @@ export const getProductById = async (id: number) => {
       brand: { select: { id: true, name: true, slug: true } },
       category: { select: { id: true, name: true, slug: true } },
       variants: {
-        orderBy: { createdAt: 'asc' },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         include: {
           inventory: { select: { quantity: true, branchId: true } },
         },
@@ -395,7 +395,9 @@ export const createProduct = async (data: {
     include: {
       brand: { select: { id: true, name: true, slug: true } },
       category: { select: { id: true, name: true, slug: true } },
-      variants: true,
+      // Creation order is the order the colours were entered, which the label
+      // print list keeps (KAN-37).
+      variants: { orderBy: { id: 'asc' } },
     },
   });
 

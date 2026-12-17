@@ -12,7 +12,7 @@ import {
   map,
   of,
 } from 'rxjs';
-import { STANDARD_DISCOUNT_PCT, floorPrice, suggestedMrp } from '@clothing-erp/shared';
+import { STANDARD_DISCOUNT_PCT, colourThenSize, floorPrice, sizeOrderFrom, suggestedMrp } from '@clothing-erp/shared';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { BranchService } from '../../core/services/branch.service';
@@ -1031,6 +1031,11 @@ export class ProductFormComponent implements OnInit, OnDestroy {
           next: (res: any) => {
             this.saving = false;
             this.createdProduct = res.data;
+            // KAN-37: list and print every size of one colour before the next.
+            this.createdProduct.variants = colourThenSize(
+              this.createdProduct.variants || [],
+              sizeOrderFrom(this.sizes.map((z) => ({ name: z.name, sortOrder: z.sortOrder ?? 0 })))
+            );
             for (const v of (this.createdProduct.variants || [])) {
               const bulkMatch = this.bulkGeneratedVariants.find(
                 (bv) =>
