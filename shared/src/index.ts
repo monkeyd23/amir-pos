@@ -15,4 +15,5 @@ export * from './inventory-report';
 export * from './fixed-costs';
 export * from './landing-cost-access';
 export * from './pos-alternatives';
+export * from './size-order';
 export * from './floor-indicator';
