@@ -481,10 +481,12 @@ ${divider}</div></div>
 
     // §upi — scan-to-pay QR (amount pre-filled). Server sends it as a PNG data
     // URL only when a store VPA is set, so this block is empty otherwise.
+    // KAN-39: compact. The lines under the QR carry no leading newline, which
+    // after the image would print as a blank line.
     const upiBlock = r.upiQr
-      ? `<div class="center upi">SCAN TO PAY · UPI\n<img src="${r.upiQr}" class="upi-qr" alt="UPI QR" />${
-          r.upiVpa ? '\n' + this.esc(r.upiVpa) : ''
-        }\nAmount: ${this.formatCurrency(r.upiAmount || 0)}</div>\n${thinDivider}\n`
+      ? `${thinDivider}\n<div class="center upi">SCAN TO PAY · UPI\n<img src="${r.upiQr}" class="upi-qr" alt="UPI QR" />${
+          r.upiVpa ? this.esc(r.upiVpa) + '\n' : ''
+        }Amount: ${this.formatCurrency(r.upiAmount || 0)}</div>`
       : '';
 
     return `<!DOCTYPE html>
@@ -519,13 +521,14 @@ ${divider}</div></div>
 
     .center { text-align: center; }
     .store-name { font-size: 15px; font-weight: bold; }
-    .item { margin: 4px 0; }
+    .item { margin: 2px 0; }
     .discount { color: #888; }
     .mrp { color: #888; }
     .flag { font-weight: bold; }
     .saved { text-align: center; font-weight: bold; font-size: 15px; margin: 3px 0 1px; }
-    .upi { font-weight: bold; margin: 4px 0; }
-    .upi-qr { display: block; margin: 4px auto; width: 150px; height: 150px; image-rendering: pixelated; }
+    .upi { font-weight: bold; margin: 2px 0; }
+    /* KAN-39: 100px (about 26 mm on a 58 mm roll) still scans from a phone. */
+    .upi-qr { display: block; margin: 2px auto; width: 100px; height: 100px; image-rendering: pixelated; }
     strong { font-weight: bold; }
     /* Return & Exchange policy: heading larger than the fine-print body. */
     .policy-title { font-size: 14px; font-weight: bold; margin-top: 2mm; }
@@ -594,30 +597,20 @@ ${divider}</div></div>
 </head>
 <body>
 
-<div class="receipt">
-<div class="center">${headerBlock}</div>
-Sale #: ${this.esc(r.saleNumber)}
+<!-- KAN-39: compact bill. In pre-wrap a newline straight after a block prints
+     as a blank line, so text that follows a </div> starts on the same line. -->
+<div class="receipt"><div class="center">${headerBlock}</div>Sale #: ${this.esc(r.saleNumber)}
 Date: ${this.formatDate(r.date)}
 Cashier: ${this.esc(r.cashier)}
 ${customerLine}${thinDivider}
-
 ITEMS:
-${itemsHtml}
-${exchangedBlock ? exchangedBlock + '\n' : ''}${thinDivider}
+${itemsHtml}${exchangedBlock}${thinDivider}
 ${totalQtyLine}
 ${subtotalLine}${priceSavingLine}${discountLine}${taxLine}
 ${thinDivider}
-${totalLine}${exchangeLines}${savedLine}
-${thinDivider}
-
+${totalLine}${exchangeLines}${savedLine || '\n'}${thinDivider}
 PAYMENT:
-${paymentsHtml}${changeLine}
-${loyaltySection}${policyNote}
-${thinDivider}
-${upiBlock}${r.receiptFooter ? '<div class="center">' + this.esc(r.receiptFooter) + '</div>' : ''}
-<div class="center">Thank you for shopping!
-${divider}</div>
-${policyBlock}
+${paymentsHtml}${changeLine}${loyaltySection}${policyNote}${upiBlock || policyBlock ? '\n' + upiBlock + policyBlock : ''}
 </div>
 
 <div class="actions">
