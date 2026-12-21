@@ -270,7 +270,8 @@ ${divider}</div></div>
         const variantLine = item.variant ? `  ${this.esc(item.variant)}` : '';
         const priceLine = `  ${item.quantity} x ${this.formatCurrency(item.unitPrice)}`;
         const totalStr = this.formatCurrency(item.total);
-        const padded = priceLine + this.pad(priceLine, totalStr) + totalStr;
+        // KAN-39: the line's final amount is underlined for a quick read of the bill.
+        const padded = priceLine + this.pad(priceLine, totalStr) + `<u>${totalStr}</u>`;
         // Print the tag MRP against what was actually charged whenever the two
         // differ — not only on clearance, which is all this used to do.
         //
@@ -368,7 +369,7 @@ ${divider}</div></div>
 
     const subtotalLabel = 'Subtotal:';
     const subtotalVal = this.formatCurrency(totalMrpAmt);
-    const subtotalLine = subtotalLabel + this.pad(subtotalLabel, subtotalVal) + subtotalVal;
+    const subtotalLine = subtotalLabel + this.pad(subtotalLabel, subtotalVal) + `<u>${subtotalVal}</u>`;
 
     // Only printed when there is a gap, so a bill charged at MRP reads as before.
     let priceSavingLine = '';
@@ -393,7 +394,7 @@ ${divider}</div></div>
 
     const totalLabel = 'TOTAL:';
     const totalVal = this.formatCurrency(r.total);
-    const totalLine = `<strong>${totalLabel}${this.pad(totalLabel, totalVal)}${totalVal}</strong>`;
+    const totalLine = `<strong>${totalLabel}${this.pad(totalLabel, totalVal)}<u>${totalVal}</u></strong>`;
 
     // "You Saved" = aggregate tag MRP (Σ mrp × qty) − the bill total (after all
     // item- and bill-level discounts). Shown prominently when there's a saving.
@@ -401,7 +402,7 @@ ${divider}</div></div>
     const savedAmount = Math.max(0, Math.round((totalMrpAmt - Number(r.total)) * 100) / 100);
     const savedLine =
       savedAmount > 0
-        ? `\n<div class="saved">You Saved ${this.formatCurrency(savedAmount)}</div>`
+        ? `\n<div class="saved">You Saved <u>${this.formatCurrency(savedAmount)}</u></div>`
         : '';
 
     // Exchange: goods returned and credited against this bill.
@@ -481,10 +482,14 @@ ${divider}</div></div>
 
     // §upi — scan-to-pay QR (amount pre-filled). Server sends it as a PNG data
     // URL only when a store VPA is set, so this block is empty otherwise.
+    // KAN-39: compact. The lines under the QR carry no leading newline, which
+    // after the image would print as a blank line.
+    // KAN-39: the QR sits beside its text rather than above it, at 72px
+    // (about 19 mm), which still scans from a phone held near the bill.
     const upiBlock = r.upiQr
-      ? `<div class="center upi">SCAN TO PAY · UPI\n<img src="${r.upiQr}" class="upi-qr" alt="UPI QR" />${
+      ? `${thinDivider}\n<div class="upi"><img src="${r.upiQr}" class="upi-qr" alt="UPI QR" /><div class="upi-text">SCAN TO PAY · UPI${
           r.upiVpa ? '\n' + this.esc(r.upiVpa) : ''
-        }\nAmount: ${this.formatCurrency(r.upiAmount || 0)}</div>\n${thinDivider}\n`
+        }\nAmount: ${this.formatCurrency(r.upiAmount || 0)}</div></div>`
       : '';
 
     return `<!DOCTYPE html>
@@ -498,7 +503,7 @@ ${divider}</div></div>
     body {
       font-family: 'Courier New', Courier, monospace;
       font-size: 12px;
-      line-height: 1.35;
+      line-height: 1.2;
       color: #000;
       background: #f5f5f5;
       display: flex;
@@ -519,17 +524,18 @@ ${divider}</div></div>
 
     .center { text-align: center; }
     .store-name { font-size: 15px; font-weight: bold; }
-    .item { margin: 4px 0; }
+    .item { margin: 1px 0; }
     .discount { color: #888; }
     .mrp { color: #888; }
     .flag { font-weight: bold; }
-    .saved { text-align: center; font-weight: bold; font-size: 15px; margin: 3px 0 1px; }
-    .upi { font-weight: bold; margin: 4px 0; }
-    .upi-qr { display: block; margin: 4px auto; width: 150px; height: 150px; image-rendering: pixelated; }
+    .saved { text-align: center; font-weight: bold; font-size: 14px; margin: 1px 0 0; }
+    .upi { display: flex; align-items: center; gap: 6px; font-weight: bold; margin: 2px 0; }
+    .upi-text { font-size: 10px; min-width: 0; }
+    .upi-qr { flex: none; width: 72px; height: 72px; image-rendering: pixelated; }
     strong { font-weight: bold; }
     /* Return & Exchange policy: heading larger than the fine-print body. */
-    .policy-title { font-size: 14px; font-weight: bold; margin-top: 2mm; }
-    .policy-body { font-size: 10px; line-height: 1.3; }
+    .policy-title { font-size: 13px; font-weight: bold; margin-top: 1mm; }
+    .policy-body { font-size: 10px; line-height: 1.2; }
 
     .actions {
       margin-top: 16px;
@@ -594,30 +600,20 @@ ${divider}</div></div>
 </head>
 <body>
 
-<div class="receipt">
-<div class="center">${headerBlock}</div>
-Sale #: ${this.esc(r.saleNumber)}
+<!-- KAN-39: compact bill. In pre-wrap a newline straight after a block prints
+     as a blank line, so text that follows a </div> starts on the same line. -->
+<div class="receipt"><div class="center">${headerBlock}</div>Sale #: ${this.esc(r.saleNumber)}
 Date: ${this.formatDate(r.date)}
 Cashier: ${this.esc(r.cashier)}
 ${customerLine}${thinDivider}
-
 ITEMS:
-${itemsHtml}
-${exchangedBlock ? exchangedBlock + '\n' : ''}${thinDivider}
+${itemsHtml}${exchangedBlock}${thinDivider}
 ${totalQtyLine}
 ${subtotalLine}${priceSavingLine}${discountLine}${taxLine}
 ${thinDivider}
-${totalLine}${exchangeLines}${savedLine}
-${thinDivider}
-
+${totalLine}${exchangeLines}${savedLine || '\n'}${thinDivider}
 PAYMENT:
-${paymentsHtml}${changeLine}
-${loyaltySection}${policyNote}
-${thinDivider}
-${upiBlock}${r.receiptFooter ? '<div class="center">' + this.esc(r.receiptFooter) + '</div>' : ''}
-<div class="center">Thank you for shopping!
-${divider}</div>
-${policyBlock}
+${paymentsHtml}${changeLine}${loyaltySection}${policyNote}${upiBlock || policyBlock ? '\n' + upiBlock + policyBlock : ''}
 </div>
 
 <div class="actions">
