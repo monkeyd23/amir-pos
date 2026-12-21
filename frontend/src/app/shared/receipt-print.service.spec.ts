@@ -31,11 +31,19 @@ describe('ReceiptPrintService compact bill', () => {
     (new ReceiptPrintService({} as any) as any).buildReceiptHtml(receipt(extra));
   const body = (h: string) => h.slice(h.indexOf('<div class="receipt">'), h.indexOf('<div class="actions">')).trimEnd();
 
-  it('prints a 100px QR and keeps the UPI id and amount', () => {
+  it('prints a 72px QR beside the UPI id and amount', () => {
     const h = html();
-    expect(h).toContain('width: 100px; height: 100px');
+    expect(h).toContain('width: 72px; height: 72px');
     expect(body(h)).toContain('shop@upi');
     expect(body(h)).toContain('Amount:');
+  });
+
+  it('underlines each line amount, the subtotal, the total and You Saved', () => {
+    const b = body(html());
+    expect(b).toMatch(/1 x ₹899\.00\s+<u>₹899\.00<\/u>/);
+    expect(b).toMatch(/Subtotal:\s+<u>₹999\.00<\/u>/);
+    expect(b).toMatch(/TOTAL:\s+<u>₹899\.00<\/u>/);
+    expect(b).toContain('You Saved <u>₹100.00</u>');
   });
 
   it('drops the footer box and the thank-you line, keeps the policy', () => {
