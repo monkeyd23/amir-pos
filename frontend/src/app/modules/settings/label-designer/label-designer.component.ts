@@ -35,6 +35,7 @@ type LabelElementType =
   | 'price'
   | 'mrp'
   | 'lotCode'
+  | 'articleCode'
   | 'text';
 
 type TextAlign = 'left' | 'center' | 'right';
@@ -116,6 +117,7 @@ const ELEMENT_TYPE_LABELS: Record<LabelElementType, string> = {
   price: 'Sale Price',
   mrp: 'MRP',
   lotCode: 'Lot Code',
+  articleCode: 'Article Code',
   text: 'Custom Text',
 };
 
@@ -124,6 +126,7 @@ const PREVIEW_DATA = {
   variantLabel: 'M / Indigo',
   sku: '100000123',
   lotCode: 'LOT-2026-04-001',
+  articleCode: '042',
   price: 4299,
   mrp: 4799,
 };
@@ -164,6 +167,7 @@ export class LabelDesignerComponent implements OnInit {
     { type: 'price', label: 'Sale Price', icon: 'payments' },
     { type: 'mrp', label: 'MRP', icon: 'sell' },
     { type: 'lotCode', label: 'Lot Code', icon: 'inventory_2' },
+    { type: 'articleCode', label: 'Article Code', icon: 'pin' },
     { type: 'text', label: 'Custom Text', icon: 'text_fields' },
   ];
 
@@ -353,6 +357,12 @@ export class LabelDesignerComponent implements OnInit {
       base.content = 'MRP Rs.';
       base.align = 'center';
       base.widthMm = innerWidthMm;
+    } else if (type === 'articleCode') {
+      // KAN-40: the article code, filled in from each label's barcode at print time.
+      base.fontSizePt = 10;
+      base.content = 'Art.';
+      base.align = 'center';
+      base.widthMm = innerWidthMm;
     } else if (type === 'text') {
       base.fontSizePt = 10;
       base.content = 'Text';
@@ -472,6 +482,10 @@ export class LabelDesignerComponent implements OnInit {
         return PREVIEW_DATA.sku;
       case 'lotCode':
         return PREVIEW_DATA.lotCode;
+      case 'articleCode': {
+        const prefix = (el.content ?? '').trim();
+        return prefix ? `${prefix} ${PREVIEW_DATA.articleCode}` : PREVIEW_DATA.articleCode;
+      }
       case 'price': {
         const prefix = (el.content ?? '').trim();
         return prefix ? `${prefix} ${PREVIEW_DATA.price}` : String(PREVIEW_DATA.price);
@@ -635,12 +649,15 @@ export class LabelDesignerComponent implements OnInit {
   }
 
   supportsContent(el: LabelElement): boolean {
-    return el.type === 'brand' || el.type === 'price' || el.type === 'mrp' || el.type === 'text';
+    return (
+      el.type === 'brand' || el.type === 'price' || el.type === 'mrp' || el.type === 'articleCode' || el.type === 'text'
+    );
   }
 
   contentFieldLabel(el: LabelElement): string {
     if (el.type === 'price') return 'Sale Price Prefix';
     if (el.type === 'mrp') return 'MRP Prefix';
+    if (el.type === 'articleCode') return 'Article Code Prefix';
     if (el.type === 'brand') return 'Brand Name';
     return 'Text';
   }

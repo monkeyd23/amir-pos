@@ -4,6 +4,7 @@ import { getDriver, listDrivers } from './drivers/registry';
 import { getTransport, listTransports } from './transports/registry';
 import { LabelData, LabelTemplate, LabelElement } from './ir/types';
 import { DEFAULT_LABEL_TEMPLATE } from './ir/defaults';
+import { withArticleCodes } from './label-article-codes';
 import { listOsPrinters, OsDiscoveredPrinter } from './discovery/os-printers';
 import { scanLan, TcpDiscoveredPrinter } from './discovery/tcp-scan';
 import { PrinterConnection } from './transports/base';
@@ -392,7 +393,8 @@ export async function print(
   const driver = getDriver(profile.driver);
   const transport = getTransport(profile.transport);
 
-  const output = await driver.render(template, req.items, { dpi: profile.dpi });
+  const items = await withArticleCodes(template, req.items);
+  const output = await driver.render(template, items, { dpi: profile.dpi });
 
   const totalLabels = req.items.reduce((sum, i) => sum + (i.copies ?? 1), 0);
 
@@ -470,6 +472,7 @@ export async function testPrint(
     // Include a sample lot code so a template with a lotCode element shows it
     // on the test print (otherwise the element renders blank).
     lotCode: '26/04/26/30/09',
+    articleCode: '042',
     copies: 1,
   };
 

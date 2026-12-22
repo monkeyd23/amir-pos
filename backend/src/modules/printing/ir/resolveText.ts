@@ -21,6 +21,13 @@ export function resolveElementText(
       return data.sku ?? '';
     case 'lotCode':
       return data.lotCode ?? '';
+    case 'articleCode': {
+      // KAN-40: empty (and so skipped) when the piece has no article code.
+      const code = (data.articleCode ?? '').trim();
+      if (!code) return '';
+      const prefix = (el.content ?? '').trim();
+      return prefix ? `${prefix} ${code}` : code;
+    }
     case 'price': {
       const prefix = (el.content ?? '').trim();
       const amount = Math.round(data.price ?? 0);
