@@ -550,6 +550,9 @@ cd frontend/android && ./gradlew installDebug
   runs past the label. The PDF driver auto-fits until a width is chosen. "Custom" stores a typed
   `widthMm` instead (also set by dragging the barcode's right edge): exact on PDF, while a thermal
   printer prints the widest whole-dot step that fits inside it, and the designer says so.
+- **Article code** (KAN-40): an `articleCode` element (prefix in `content`, default "Art.").
+  Callers never send the code: `printing/label-article-codes.ts` looks it up from each label's
+  barcode (or SKU) at print time, and only when the template has a visible Article Code element.
 
 ## Status
 Feature-complete modules: auth, branches, products, inventory (with Excel import), pos (with offers + loyalty redemption + agent tagging), sales, customers (detail page with KPIs + purchase history + loyalty timeline), employees (with commissions), offers, label printing, loyalty config, messaging config.
